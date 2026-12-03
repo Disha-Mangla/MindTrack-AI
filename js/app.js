@@ -13,10 +13,37 @@ const pageNames = {
   simulation: "Learner simulation",
 };
 const SESSION_LENGTH = 10;
+const THEME_STORAGE_KEY = "mindtrack-theme";
 const charts = {};
 let progress = loadProgress();
 let simulationResults = null;
 let session = createSession();
+
+function isDarkTheme() {
+  return document.documentElement.dataset.theme === "dark";
+}
+
+function applyTheme(theme) {
+  const dark = theme === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121024" : "#F1EDFF");
+  const toggle = document.querySelector("#themeToggle");
+  if (toggle) {
+    toggle.setAttribute("aria-pressed", String(dark));
+    toggle.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+  }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light");
+  } catch {}
+}
+
+function initTheme() {
+  let saved = "light";
+  try {
+    saved = localStorage.getItem(THEME_STORAGE_KEY) || "light";
+  } catch {}
+  applyTheme(saved);
+}
 
 function createSession() {
   return { active: false, complete: false, ids: [], correct: 0, streak: 0, currentQuestion: null, selectedAnswer: null, result: null, focus: null };
@@ -33,6 +60,7 @@ function navigateTo(page) {
   });
   document.querySelector("#pageTitle").textContent = pageNames[page];
   document.querySelector("#sidebar").classList.remove("is-open");
+  document.querySelector("#sidebarBackdrop")?.classList.remove("is-open");
   history.replaceState(null, "", `#${page}`);
 }
 
@@ -44,14 +72,17 @@ function makeChart(name, canvasId, config) {
 }
 
 function chartOptions({ min = 0, max = 100, step = 25, yLabels = null } = {}) {
+  const dark = isDarkTheme();
+  const tickColor = dark ? "#A9A0CA" : "#746B91";
+  const gridColor = dark ? "rgba(188, 164, 255, .14)" : "rgba(188, 164, 255, .24)";
   return {
     responsive: true,
     maintainAspectRatio: false,
     animation: { duration: 450 },
-    plugins: { legend: { display: false }, tooltip: { backgroundColor: "#24263a", titleColor: "#f0effa", bodyColor: "#c2c4d6", borderColor: "rgba(180,188,225,.15)", borderWidth: 1, padding: 9, titleFont: { family: "DM Sans", size: 10 }, bodyFont: { family: "DM Sans", size: 10 } } },
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: dark ? "#2A2450" : "#211747", titleColor: "#FAF8FF", bodyColor: "#E8E0FF", borderColor: "rgba(188, 164, 255, .35)", borderWidth: 1, padding: 10, cornerRadius: 10, titleFont: { family: "DM Sans", size: 11 }, bodyFont: { family: "DM Sans", size: 11 } } },
     scales: {
-      x: { grid: { display: false }, border: { display: false }, ticks: { color: "#777c94", font: { family: "DM Sans", size: 8 }, maxRotation: 0, autoSkip: true } },
-      y: { min, max, ticks: { stepSize: step, color: "#777c94", font: { family: "DM Sans", size: 8 }, callback: yLabels ? (value) => yLabels[value] ?? "" : (value) => `${value}%` }, grid: { color: "rgba(167,174,207,.08)" }, border: { display: false } },
+      x: { grid: { display: false }, border: { display: false }, ticks: { color: tickColor, font: { family: "DM Sans", size: 10 }, maxRotation: 0, autoSkip: true } },
+      y: { min, max, ticks: { stepSize: step, color: tickColor, font: { family: "DM Sans", size: 10 }, callback: yLabels ? (value) => yLabels[value] ?? "" : (value) => `${value}%` }, grid: { color: gridColor }, border: { display: false } },
     },
   };
 }
@@ -71,11 +102,17 @@ function renderDashboard(analytics) {
   document.querySelector("#learningStatus").textContent = analytics.total ? `${analytics.total} ${analytics.total === 1 ? "answer" : "answers"} · ${progress.difficulty}` : "Ready to learn";
   document.querySelector("#notificationTitle").textContent = analytics.flaggedCount ? `${analytics.flaggedCount} repeated pattern${analytics.flaggedCount === 1 ? "" : "s"} detected` : analytics.misconceptions.length ? `${analytics.misconceptions.length} learning signal${analytics.misconceptions.length === 1 ? "" : "s"} tracked` : "You're all caught up.";
   document.querySelector("#notificationText").textContent = analytics.flaggedCount ? "A repeated misconception is ready for focused practice in the tracker." : analytics.misconceptions.length ? "An incorrect answer is being tracked. A pattern is flagged only after it repeats." : "Your learning signals will appear here as you practice.";
+  const topicBadges = {
+    JavaScript: { cls: "topic-badge-js", icon: "&lt;/&gt;" },
+    DBMS: { cls: "topic-badge-dbms", icon: "⛁" },
+    "Computer Networks": { cls: "topic-badge-net", icon: "☍" },
+  };
   document.querySelector("#topicProgress").innerHTML = analytics.topicStats.map((stat) => {
     const accuracy = stat.accuracy === null ? 0 : stat.accuracy;
     const shownAccuracy = stat.accuracy === null ? "—" : `${Math.round(stat.accuracy)}%`;
     const statusClass = stat.classification === "Strong" ? "status-strong" : stat.classification === "Needs improvement" ? "status-needs" : "";
-    return `<div class="topic-row"><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} ${stat.attempted === 1 ? "question" : "questions"}</small></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${shownAccuracy}<span class="topic-status ${statusClass}">${stat.attempted < 3 ? "Not enough data" : stat.classification}</span></div></div>`;
+    const badge = topicBadges[stat.topic] ?? { cls: "topic-badge-js", icon: "◈" };
+    return `<div class="topic-row"><div class="topic-head-cell"><span class="topic-icon-badge ${badge.cls}" aria-hidden="true">${badge.icon}</span><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} ${stat.attempted === 1 ? "question" : "questions"}</small></div></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${shownAccuracy}<span class="topic-status ${statusClass}">${stat.attempted < 3 ? "Not enough data" : stat.classification}</span></div></div>`;
   }).join("");
   document.querySelector("#strongestTopic").textContent = analytics.strongestTopic ? analytics.strongestTopic.topic : "Not enough data";
   document.querySelector("#weakestTopic").textContent = analytics.weakestTopic ? analytics.weakestTopic.topic : "Not enough data";
@@ -105,7 +142,7 @@ function renderActivityChart() {
   const defaults = chartOptions();
   makeChart("activity", "activityChart", {
     type: "line",
-    data: { labels: recent.map((answer, index) => `Q${progress.history.length - recent.length + index + 1}`), datasets: [{ data: recent.map((answer) => answer.correct ? 100 : 0), borderColor: "#a58cff", backgroundColor: "rgba(155,132,255,.12)", fill: true, tension: .32, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: recent.map((answer) => answer.correct ? "#82d9b2" : "#ff8296"), pointBorderColor: "#171a2a", borderWidth: 2 }] },
+    data: { labels: recent.map((answer, index) => `Q${progress.history.length - recent.length + index + 1}`), datasets: [{ data: recent.map((answer) => answer.correct ? 100 : 0), borderColor: "#8052E8", backgroundColor: "rgba(128, 82, 232, .14)", fill: true, tension: .35, pointRadius: 4, pointHoverRadius: 6, pointBackgroundColor: recent.map((answer) => answer.correct ? "#75D6A1" : "#FF929F"), pointBorderColor: "#FAF8FF", pointBorderWidth: 2, borderWidth: 2.5 }] },
     options: { ...defaults, plugins: { ...defaults.plugins, tooltip: { ...defaults.plugins.tooltip, callbacks: { label: (context) => `${context.raw ? "Correct" : "Review needed"} · ${recent[context.dataIndex].topic}` } } } },
   });
 }
@@ -116,7 +153,7 @@ function renderAnalytics(analytics) {
     const defaults = chartOptions();
     makeChart("topics", "topicChart", {
       type: "bar",
-      data: { labels: analytics.topicStats.map((stat) => stat.topic === "Computer Networks" ? "Networks" : stat.topic), datasets: [{ data: analytics.topicStats.map((stat) => stat.accuracy === null ? 0 : stat.accuracy), backgroundColor: ["rgba(153,129,255,.77)", "rgba(105,176,224,.78)", "rgba(95,207,191,.72)"], borderRadius: 4, maxBarThickness: 38 }] },
+      data: { labels: analytics.topicStats.map((stat) => stat.topic === "Computer Networks" ? "Networks" : stat.topic), datasets: [{ data: analytics.topicStats.map((stat) => stat.accuracy === null ? 0 : stat.accuracy), backgroundColor: ["#8052E8", "#70A5FF", "#75D6A1"], borderRadius: 10, maxBarThickness: 42 }] },
       options: { ...defaults, scales: { ...defaults.scales, y: { ...defaults.scales.y, suggestedMax: 100 } } },
     });
   } else {
@@ -264,20 +301,20 @@ function renderSimulation() {
     const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
     return {
       type: "line",
-      data: { labels: result.path.map((step) => step.step), datasets: [{ data: result.path.map((step) => levelNumber[step.levelAfter]), borderColor: color, backgroundColor: `${color}22`, fill: true, tension: .28, pointRadius: 2.5, pointBackgroundColor: result.path.map((step) => step.correct ? "#82d9b2" : "#ff8296"), borderWidth: 2 }] },
+      data: { labels: result.path.map((step) => step.step), datasets: [{ data: result.path.map((step) => levelNumber[step.levelAfter]), borderColor: color, backgroundColor: `${color}22`, fill: true, tension: .28, pointRadius: 3.5, pointBackgroundColor: result.path.map((step) => step.correct ? "#75D6A1" : "#FF929F"), pointBorderColor: "#FAF8FF", pointBorderWidth: 1.5, borderWidth: 2.5 }] },
       options: { ...defaults, plugins: { ...defaults.plugins, tooltip: { ...defaults.plugins.tooltip, callbacks: { label: (context) => `${result.path[context.dataIndex].correct ? "Correct" : "Incorrect"} · ${result.path[context.dataIndex].difficulty} question → ${result.path[context.dataIndex].levelAfter}` } } } },
     };
   };
-  makeChart("strongPath", "strongPathChart", pathChart(strong, "#a78eff"));
-  makeChart("weakPath", "weakPathChart", pathChart(support, "#69b9d1"));
+  makeChart("strongPath", "strongPathChart", pathChart(strong, "#8052E8"));
+  makeChart("weakPath", "weakPathChart", pathChart(support, "#5B8DEF"));
   const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
   makeChart("comparison", "comparisonChart", {
     type: "line",
     data: { labels: strong.path.map((step) => step.step), datasets: [
-      { label: "Strong student", data: strong.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#a78eff", backgroundColor: "transparent", tension: .28, pointRadius: 2, borderWidth: 2 },
-      { label: "Needs support", data: support.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#69b9d1", backgroundColor: "transparent", tension: .28, pointRadius: 2, borderWidth: 2 },
+      { label: "Strong student", data: strong.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#8052E8", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
+      { label: "Needs support", data: support.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#5B8DEF", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
     ] },
-    options: { ...defaults, plugins: { ...defaults.plugins, legend: { display: true, labels: { color: "#a9acc0", usePointStyle: true, boxWidth: 7, boxHeight: 7, font: { family: "DM Sans", size: 9 } } } } },
+    options: { ...defaults, plugins: { ...defaults.plugins, legend: { display: true, labels: { color: isDarkTheme() ? "#F3F0FF" : "#211747", usePointStyle: true, boxWidth: 8, boxHeight: 8, font: { family: "DM Sans", size: 11, weight: "600" } } } } },
   });
 }
 
@@ -296,7 +333,14 @@ document.querySelectorAll("[data-page]").forEach((link) => link.addEventListener
   navigateTo(link.dataset.page);
 }));
 document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => navigateTo(button.dataset.go)));
-document.querySelector("#mobileMenu").addEventListener("click", () => document.querySelector("#sidebar").classList.toggle("is-open"));
+document.querySelector("#mobileMenu").addEventListener("click", () => {
+  document.querySelector("#sidebar").classList.toggle("is-open");
+  document.querySelector("#sidebarBackdrop")?.classList.toggle("is-open");
+});
+document.querySelector("#sidebarBackdrop")?.addEventListener("click", () => {
+  document.querySelector("#sidebar").classList.remove("is-open");
+  document.querySelector("#sidebarBackdrop").classList.remove("is-open");
+});
 document.querySelector("#notificationsButton").addEventListener("click", () => {
   const popover = document.querySelector("#notificationPopover");
   const isOpen = popover.hidden;
@@ -358,6 +402,11 @@ document.querySelector("#resetProgress").addEventListener("click", () => {
   renderAll();
 });
 
+document.querySelector("#themeToggle")?.addEventListener("click", () => {
+  applyTheme(isDarkTheme() ? "light" : "dark");
+  renderAll();
+});
+initTheme();
 renderAll();
 const initialPage = window.location.hash.slice(1);
 if (pageNames[initialPage]) navigateTo(initialPage);
