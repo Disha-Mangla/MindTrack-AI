@@ -2,6 +2,7 @@ import { questionBank, topics, questionCounts, topicDetails, topicDifficultyCoun
 import { createAdaptiveState, evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
 import { recordMisconception } from "./misconceptionTracker.js";
 import { getAnalytics } from "./analytics.js";
+import { buildConsistencyData } from "./consistency.js";
 import { runComparison } from "./simulation.js";
 import { loadProgress, saveProgress, resetProgress } from "./storage.js";
 
@@ -34,14 +35,14 @@ function applyTheme(theme) {
   }
   try {
     localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light");
-  } catch {}
+  } catch { }
 }
 
 function initTheme() {
   let saved = "light";
   try {
     saved = localStorage.getItem(THEME_STORAGE_KEY) || "light";
-  } catch {}
+  } catch { }
   applyTheme(saved);
 }
 
@@ -134,6 +135,68 @@ function renderDashboard(analytics) {
     document.querySelector("#recommendationPractice").innerHTML = "Explore a practice set <span>→</span>";
   }
   renderActivityChart();
+  renderConsistency();
+}
+
+let selectedConsistencyDate = null;
+
+function renderConsistency() {
+  const heatmapEl = document.querySelector("#consistencyHeatmap");
+  if (!heatmapEl) return;
+  const data = buildConsistencyData(progress.history);
+  const daysPlural = (n) => `${n} ${n === 1 ? "day" : "days"}`;
+  document.querySelector("#streakCurrent").textContent = daysPlural(data.currentStreak);
+  document.querySelector("#streakLongest").textContent = daysPlural(data.longestStreak);
+  document.querySelector("#streakActiveDays").textContent = String(data.activeDays);
+  const emptyNote = document.querySelector("#consistencyEmptyNote");
+  if (emptyNote) emptyNote.hidden = data.hasActivity;
+
+  const weekCount = data.weeks.length;
+  const monthByWeek = Object.fromEntries(data.monthLabels.map((m) => [m.weekIndex, m.label]));
+  const monthCells = Array.from({ length: weekCount }, (_, i) => `<span>${monthByWeek[i] ?? ""}</span>`).join("");
+
+  const weekdayLabels = ["Mon", "", "Wed", "", "Fri", "", "Sun"]
+    .map((label) => `<span>${label}</span>`)
+    .join("");
+
+  const gridColumns = data.weeks.map((week) => {
+    const cells = week.map((day) => {
+      if (day.isFuture) {
+        return `<span class="heatmap-cell is-future" aria-hidden="true"></span>`;
+      }
+      const isSelected = selectedConsistencyDate === day.dateKey;
+      const aria = `${day.displayDate}: ${day.attempts} ${day.attempts === 1 ? "attempt" : "attempts"}, ${day.correct} correct`;
+      return `<button type="button" class="heatmap-cell level-${day.level}${day.isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}" data-date="${day.dateKey}" data-display="${day.displayDate}" data-attempts="${day.attempts}" data-correct="${day.correct}" data-intensity="${day.intensityLabel}" data-topics="${day.topics.join(", ")}" aria-label="${aria}"></button>`;
+    }).join("");
+    return `<div class="heatmap-week">${cells}</div>`;
+  }).join("");
+
+  heatmapEl.innerHTML = `
+    <div class="heatmap-inner">
+      <div class="heatmap-months" style="grid-template-columns: repeat(${weekCount}, var(--heatmap-cell-size))">${monthCells}</div>
+      <div class="heatmap-matrix">
+        <div class="heatmap-weekdays" aria-hidden="true">${weekdayLabels}</div>
+        <div class="heatmap-weeks">${gridColumns}</div>
+      </div>
+    </div>
+  `;
+
+  // Keep selected day detail synced if a day is currently selected
+  if (selectedConsistencyDate) {
+    const selectedCell = heatmapEl.querySelector(`[data-date="${selectedConsistencyDate}"]`);
+    if (selectedCell) showConsistencyDayDetail(selectedCell);
+  }
+}
+
+function showConsistencyDayDetail(cell) {
+  const detail = document.querySelector("#consistencyDayDetail");
+  if (!detail || !cell) return;
+  const attempts = Number(cell.dataset.attempts);
+  const correct = Number(cell.dataset.correct);
+  const accuracy = attempts > 0 ? `${Math.round((correct / attempts) * 100)}% accuracy` : "No attempts recorded";
+  const topics = cell.dataset.topics ? ` · ${cell.dataset.topics}` : "";
+  detail.hidden = false;
+  detail.innerHTML = `<strong>${cell.dataset.display}</strong><span>${attempts} ${attempts === 1 ? "question" : "questions"} attempted · ${correct} correct · ${accuracy}${topics}</span>`;
 }
 
 function renderActivityChart() {
@@ -385,10 +448,12 @@ function renderSimulation() {
   const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
   makeChart("comparison", "comparisonChart", {
     type: "line",
-    data: { labels: strong.path.map((step) => step.step), datasets: [
-      { label: "Strong student", data: strong.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#8052E8", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
-      { label: "Needs support", data: support.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#5B8DEF", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
-    ] },
+    data: {
+      labels: strong.path.map((step) => step.step), datasets: [
+        { label: "Strong student", data: strong.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#8052E8", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
+        { label: "Needs support", data: support.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#5B8DEF", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
+      ]
+    },
     options: { ...defaults, plugins: { ...defaults.plugins, legend: { display: true, labels: { color: isDarkTheme() ? "#F3F0FF" : "#211747", usePointStyle: true, boxWidth: 8, boxHeight: 8, font: { family: "DM Sans", size: 11, weight: "600" } } } } },
   });
 }
@@ -492,6 +557,56 @@ document.querySelector("#themeToggle")?.addEventListener("click", () => {
   applyTheme(isDarkTheme() ? "light" : "dark");
   renderAll();
 });
+
+const consistencyPanel = document.querySelector("#consistencyPanel");
+const heatmapTooltip = document.querySelector("#heatmapTooltip");
+if (consistencyPanel && heatmapTooltip) {
+  const showTooltipForCell = (cell) => {
+    const panelRect = consistencyPanel.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
+    const attempts = Number(cell.dataset.attempts);
+    const correct = Number(cell.dataset.correct);
+    heatmapTooltip.innerHTML = `
+      <strong>${cell.dataset.display}</strong>
+      <span>${attempts} ${attempts === 1 ? "question" : "questions"} attempted · ${correct} correct</span>
+      <small>${cell.dataset.intensity}</small>
+    `;
+    heatmapTooltip.hidden = false;
+    const tipRect = heatmapTooltip.getBoundingClientRect();
+    const left = Math.min(
+      Math.max(8, cellRect.left - panelRect.left + cellRect.width / 2 - tipRect.width / 2),
+      panelRect.width - tipRect.width - 8
+    );
+    const top = Math.max(8, cellRect.top - panelRect.top - tipRect.height - 8);
+    heatmapTooltip.style.left = `${left}px`;
+    heatmapTooltip.style.top = `${top}px`;
+  };
+  const hideTooltip = () => {
+    heatmapTooltip.hidden = true;
+  };
+  consistencyPanel.addEventListener("mouseover", (event) => {
+    const cell = event.target.closest("button.heatmap-cell");
+    if (cell) showTooltipForCell(cell);
+  });
+  consistencyPanel.addEventListener("mouseout", (event) => {
+    if (event.target.closest("button.heatmap-cell")) hideTooltip();
+  });
+  consistencyPanel.addEventListener("focusin", (event) => {
+    const cell = event.target.closest("button.heatmap-cell");
+    if (cell) showTooltipForCell(cell);
+  });
+  consistencyPanel.addEventListener("focusout", (event) => {
+    if (event.target.closest("button.heatmap-cell")) hideTooltip();
+  });
+  consistencyPanel.addEventListener("click", (event) => {
+    const cell = event.target.closest("button.heatmap-cell");
+    if (!cell) return;
+    selectedConsistencyDate = cell.dataset.date;
+    consistencyPanel.querySelectorAll("button.heatmap-cell.is-selected").forEach((el) => el.classList.remove("is-selected"));
+    cell.classList.add("is-selected");
+    showConsistencyDayDetail(cell);
+  });
+}
 initTheme();
 renderAll();
 const initialPage = window.location.hash.slice(1);
