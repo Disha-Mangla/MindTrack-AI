@@ -63,7 +63,7 @@ function getPracticeRecommendation(progress, concepts, topicStats) {
     question,
     title: focus.incorrect ? `Revisit ${focus.concept}.` : `Build on ${focus.concept}.`,
     text: focus.incorrect
-      ? `${missedAnswers} about ${focus.concept} point to a useful review in ${focus.topic}. A targeted question can help clarify the idea.`
+      ? `${missedAnswers} about ${focus.concept} ${focus.incorrect === 1 ? "points" : "point"} to a useful review in ${focus.topic}. A targeted question can help clarify the idea.`
       : `Your ${focus.concept} answers are a good place to deepen your understanding in ${focus.topic}.`,
     reason: weakTopic?.classification === "Needs improvement" ? "Needs improvement" : "Personalized practice",
   };

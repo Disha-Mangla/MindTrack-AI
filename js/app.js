@@ -1,5 +1,5 @@
 import { questionBank, topics, questionCounts } from "./questions.js";
-import { evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
+import { createAdaptiveState, evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
 import { recordMisconception } from "./misconceptionTracker.js";
 import { getAnalytics } from "./analytics.js";
 import { runComparison } from "./simulation.js";
@@ -12,15 +12,23 @@ const pageNames = {
   analytics: "Learning analytics",
   simulation: "Learner simulation",
 };
-const SESSION_LENGTH = 10;
 const charts = {};
 let progress = loadProgress();
 let simulationResults = null;
 let selectedTopic = "All topics";
 let session = createSession();
 
-function createSession() {
-  return { active: false, complete: false, ids: [], correct: 0, streak: 0, currentQuestion: null, selectedAnswer: null, result: null, focus: null };
+function createSession(topic = null, focus = null) {
+  return {
+    ...createAdaptiveState(topic),
+    active: false,
+    complete: false,
+    selectedAnswer: null,
+    result: null,
+    streak: 0,
+    focus,
+    selectionNotice: "",
+  };
 }
 
 function navigateTo(page) {
@@ -146,18 +154,20 @@ function renderMisconceptions(analytics) {
 }
 
 function renderSessionStats() {
-  document.querySelector("#sessionCounter").textContent = `${session.ids.length} answered`;
-  document.querySelector("#sessionCorrect").textContent = session.correct;
-  document.querySelector("#sessionAccuracy").textContent = session.ids.length ? `${Math.round(session.correct / session.ids.length * 100)}%` : "—";
+  const answered = session.answeredQuestionIds.length;
+  const total = session.topic ? questionCounts[session.topic] : questionBank.length;
+  document.querySelector("#sessionCounter").textContent = `${answered} / ${total} answered`;
+  document.querySelector("#sessionCorrect").textContent = session.correctCount;
+  document.querySelector("#sessionAccuracy").textContent = answered ? `${Math.round(session.correctCount / answered * 100)}%` : "—";
   document.querySelector("#sessionStreak").textContent = session.streak;
-  document.querySelector("#sessionProgressBar").style.width = `${Math.min(session.ids.length / SESSION_LENGTH * 100, 100)}%`;
-  document.querySelector("#quizDifficulty").textContent = progress.difficulty;
+  document.querySelector("#sessionProgressBar").style.width = `${Math.min(answered / total * 100, 100)}%`;
+  document.querySelector("#quizDifficulty").textContent = session.currentDifficulty;
 }
 
 function renderAdaptationHistory() {
   const list = document.querySelector("#adaptationHistory");
-  const entries = progress.adaptationHistory.slice(-5).reverse();
-  list.innerHTML = entries.length ? entries.map((entry) => `<div class="adaptation-entry"><span class="adaptation-entry-icon">${entry.difficultyAfter !== entry.difficultyBefore ? "↕" : "·"}</span><div><p>${entry.decision}</p><small>${entry.questionId} · ${entry.topic} · ${entry.difficultyBefore}${entry.difficultyAfter !== entry.difficultyBefore ? ` → ${entry.difficultyAfter}` : ""}</small></div></div>`).join("") : `<div class="empty-log"><span>⌁</span><p>Your difficulty decisions will appear here after each answer.</p></div>`;
+  const entries = session.adaptationHistory.slice(-5).reverse();
+  list.innerHTML = entries.length ? entries.map((entry) => `<div class="adaptation-entry"><span class="adaptation-entry-icon">${entry.previousDifficulty !== entry.newDifficulty ? "↕" : "·"}</span><div><p><strong>${entry.questionId}</strong> · ${entry.correct ? "Correct" : "Incorrect"}</p><p>${entry.previousDifficulty} → ${entry.newDifficulty}</p><small>${entry.reason}</small></div></div>`).join("") : `<div class="empty-log"><span>⌁</span><p>Your difficulty decisions will appear here after each answer.</p></div>`;
 }
 
 function renderTopicChooser() {
@@ -174,8 +184,9 @@ function renderQuiz() {
   renderAdaptationHistory();
   const card = document.querySelector("#quizCard");
   if (session.complete) {
-    const recommendation = getAnalytics(progress).recommendation;
-    card.innerHTML = `<div class="next-session"><span class="empty-icon">✳</span><p class="eyebrow">SESSION COMPLETE</p><h2>${session.correct} of ${session.ids.length} correct.</h2><p>Your difficulty is now ${progress.difficulty}. Your answers have updated your dashboard and misconception tracker.</p>${recommendation ? `<p>Next up: ${recommendation.concept} in ${recommendation.topic}.</p>` : ""}${renderTopicChooser()}<button class="button button-primary" id="startQuiz"><span class="button-spark">↻</span> Start another practice set</button></div>`;
+    const answered = session.answeredQuestionIds.length;
+    const accuracy = answered ? Math.round(session.correctCount / answered * 100) : 0;
+    card.innerHTML = `<div class="next-session"><span class="empty-icon">✳</span><p class="eyebrow">SESSION COMPLETE</p><h2>${session.correctCount} of ${answered} correct.</h2><p>${session.incorrectCount} incorrect · ${accuracy}% accuracy. Final difficulty: ${session.currentDifficulty}.</p><p>All available questions for ${session.topic ?? "All topics"} have been answered.</p>${renderTopicChooser()}<button class="button button-primary" id="startQuiz"><span class="button-spark">↻</span> Start another practice set</button></div>`;
     return;
   }
   if (!session.active || !session.currentQuestion) {
@@ -185,6 +196,8 @@ function renderQuiz() {
   }
   const question = session.currentQuestion;
   const answered = Boolean(session.result);
+  const total = session.topic ? questionCounts[session.topic] : questionBank.length;
+  const questionNumber = session.answeredQuestionIds.length + 1;
   const optionLetters = ["A", "B", "C", "D"];
   const optionMarkup = question.options.map((option, index) => {
     let classes = "quiz-option";
@@ -193,58 +206,61 @@ function renderQuiz() {
     if (answered && index === session.selectedAnswer && !session.result.correct) classes += " is-wrong";
     return `<button class="${classes}" type="button" data-answer="${index}" ${answered ? "disabled" : ""}><span class="option-key">${optionLetters[index]}</span><span>${option}</span></button>`;
   }).join("");
-  const feedback = answered ? `<div class="answer-feedback ${session.result.correct ? "" : "is-wrong"}"><strong>${session.result.correct ? "That's right." : "Not quite. Here's the useful part."}</strong>${session.result.explanation}</div>${session.result.misconception ? `<div class="decision-note"><span>◎</span><span>Possible misconception: ${session.result.misconception.description} This pattern is ${progress.misconceptions[session.result.misconception.id].count >= 2 ? "now repeated and flagged" : "being tracked; it will be flagged if it appears again"}.</span></div>` : ""}<div class="decision-note"><span>⌁</span><span>${session.result.decision}</span></div>` : "";
-  card.innerHTML = `<div class="question-card"><div class="question-topline"><div class="question-meta"><span class="question-tag">${question.topic}</span><span class="question-tag difficulty-${question.difficulty.toLowerCase()}">${question.difficulty}</span></div><div class="question-progress"><span style="width:${session.ids.length / SESSION_LENGTH * 100}%"></span></div><span>${session.ids.length} / ${SESSION_LENGTH}</span></div><p class="eyebrow">${question.concept.toUpperCase()}</p><h2>${question.question}</h2><div class="option-list">${optionMarkup}</div>${feedback}<div class="question-submit-row">${answered ? `<span class="question-hint">${question.id} · ${question.difficulty} question</span><button class="button button-primary" id="nextQuestion">${session.ids.length >= SESSION_LENGTH ? "Finish session" : "Next question"} <span>→</span></button>` : `<span class="question-hint">Select one answer to continue</span><button class="button button-primary" id="submitAnswer" ${session.selectedAnswer === null ? "disabled" : ""}>Check answer <span>→</span></button>`}</div></div>`;
+  const feedback = answered ? `<div class="answer-feedback ${session.result.correct ? "" : "is-wrong"}"><strong>${session.result.correct ? "That's right." : "Not quite. Here's the useful part."}</strong>${session.result.explanation}</div>${session.result.misconception ? `<div class="decision-note"><span>◎</span><span>Possible misconception: ${session.result.misconception.description} This pattern is ${progress.misconceptions[session.result.misconception.id].count >= 2 ? "now repeated and flagged" : "being tracked; it will be flagged if it appears again"}.</span></div>` : ""}` : "";
+  const fallbackMessage = session.selectionNotice ? `<div class="selection-notice">${session.selectionNotice}</div>` : "";
+  const adaptationFeedback = answered ? `<div class="adaptation-feedback"><div><small>PREVIOUS</small><strong>${session.result.previousDifficulty}</strong></div><span class="adaptation-arrow">→</span><div><small>NEXT DIFFICULTY</small><strong class="difficulty-${session.result.newDifficulty.toLowerCase()}">${session.result.newDifficulty}</strong></div><p>${session.result.reason}</p></div>` : "";
+  card.innerHTML = `<div class="question-card"><div class="question-topline"><div class="question-meta"><span class="question-tag">${question.topic}</span><span class="question-tag difficulty-${question.difficulty.toLowerCase()}">${question.difficulty}</span></div><div class="question-progress"><span style="width:${session.answeredQuestionIds.length / total * 100}%"></span></div><span>Question ${questionNumber} of ${total}</span></div>${fallbackMessage}<p class="eyebrow">${question.concept.toUpperCase()}</p><h2>${question.question}</h2><div class="option-list">${optionMarkup}</div>${feedback}${adaptationFeedback}<div class="question-submit-row">${answered ? `<span class="question-hint">${question.id} · ${question.difficulty} question</span><button class="button button-primary" id="nextQuestion">Next question <span>→</span></button>` : `<span class="question-hint">Select one answer to continue</span><button class="button button-primary" id="submitAnswer" ${session.selectedAnswer === null ? "disabled" : ""}>Submit answer <span>→</span></button>`}</div></div>`;
 }
 
 function chooseQuestion() {
-  const question = selectQuestion(progress, session.ids, session.focus ?? {});
+  const question = selectQuestion(session, [], { topic: session.topic, concept: session.focus?.concept });
   if (!question) {
     session.complete = true;
     session.active = false;
     session.currentQuestion = null;
     return;
   }
+  session.selectionNotice = question.difficulty !== session.currentDifficulty
+    ? `No unanswered ${session.currentDifficulty} questions remain${session.topic ? ` in ${session.topic}` : ""}. Showing the nearest available difficulty: ${question.difficulty}.`
+    : "";
   session.currentQuestion = question;
-  session.ids.push(question.id);
   session.selectedAnswer = null;
   session.result = null;
 }
 
 function startSession(focus = null) {
   const recommendation = getAnalytics(progress).recommendation;
-  session = createSession();
+  const sessionFocus = focus ?? (selectedTopic === "All topics" && recommendation ? { topic: recommendation.topic, concept: recommendation.concept } : null);
+  const topic = sessionFocus?.topic ?? (selectedTopic === "All topics" ? null : selectedTopic);
+  session = createSession(topic, sessionFocus);
   session.active = true;
-  session.focus = focus ?? (selectedTopic !== "All topics"
-    ? { topic: selectedTopic }
-    : recommendation ? { topic: recommendation.topic, concept: recommendation.concept } : null);
   chooseQuestion();
+  progress.difficulty = session.currentDifficulty;
+  saveProgress(progress);
   navigateTo("quiz");
   renderQuiz();
 }
 
 function submitAnswer() {
   if (!session.currentQuestion || session.selectedAnswer === null || session.result) return;
-  session.result = evaluateAnswer(progress, session.currentQuestion, session.selectedAnswer);
+  session.result = evaluateAnswer(session, session.currentQuestion, session.selectedAnswer);
   recordMisconception(progress, session.currentQuestion, session.selectedAnswer, session.result);
   if (session.result.correct) {
-    session.correct += 1;
     session.streak += 1;
   } else {
     session.streak = 0;
   }
+  progress.history.push(session.result);
+  if (!progress.answeredQuestionIds.includes(session.currentQuestion.id)) progress.answeredQuestionIds.push(session.currentQuestion.id);
+  progress.difficulty = session.currentDifficulty;
+  progress.adaptationHistory.push(session.adaptationHistory.at(-1));
+  if (progress.adaptationHistory.length > 30) progress.adaptationHistory.shift();
   saveProgress(progress);
   renderAll();
 }
 
 function advanceQuestion() {
-  if (session.ids.length >= SESSION_LENGTH) {
-    session.complete = true;
-    session.active = false;
-    session.currentQuestion = null;
-  } else {
-    chooseQuestion();
-  }
+  chooseQuestion();
   renderQuiz();
 }
 
