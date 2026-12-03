@@ -2,12 +2,8 @@ import { questionBank, topics, difficulties, questionCounts, topicDetails, topic
 import { createAdaptiveState, evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
 import { misconceptionDashboard, misconceptionPractice, recordMisconception } from "./misconceptionTracker.js";
 import { getAnalytics } from "./analytics.js";
-<<<<<<< HEAD
-import { createSimulationResultsState, resetSimulationResultsState, runComparison, runStrongSimulation, runWeakSimulation } from "./simulation.js";
-=======
+import { createSimulationResultsState, resetSimulationResultsState, runStrongSimulation, runWeakSimulation } from "./simulation.js";
 import { buildConsistencyData } from "./consistency.js";
-import { runComparison } from "./simulation.js";
->>>>>>> 521eeac1812eed50adb4f519997f3e184bd69502
 import { loadProgress, saveProgress, resetProgress, switchLearner } from "./storage.js";
 
 const pageNames = {
@@ -968,19 +964,10 @@ function renderSimulationComparison() {
   const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
   makeChart("comparison", "comparisonChart", {
     type: "line",
-<<<<<<< HEAD
     data: { labels: Array.from({ length: maxSteps }, (_, index) => index + 1), datasets: [
       { label: "Strong learner", data: strong.path.map((step) => levelNumber[step.newDifficulty]), borderColor: "#8052E8", backgroundColor: "transparent", tension: .28, pointRadius: 2.5, borderWidth: 2.5 },
       { label: "Weak learner", data: support.path.map((step) => levelNumber[step.newDifficulty]), borderColor: "#5B8DEF", backgroundColor: "transparent", tension: .28, pointRadius: 2.5, borderWidth: 2.5 },
     ] },
-=======
-    data: {
-      labels: strong.path.map((step) => step.step), datasets: [
-        { label: "Strong student", data: strong.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#8052E8", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
-        { label: "Needs support", data: support.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#5B8DEF", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
-      ]
-    },
->>>>>>> 521eeac1812eed50adb4f519997f3e184bd69502
     options: { ...defaults, plugins: { ...defaults.plugins, legend: { display: true, labels: { color: isDarkTheme() ? "#F3F0FF" : "#211747", usePointStyle: true, boxWidth: 8, boxHeight: 8, font: { family: "DM Sans", size: 11, weight: "600" } } } } },
   });
 }
