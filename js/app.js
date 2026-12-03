@@ -1,4 +1,4 @@
-import { questionBank, topics, questionCounts } from "./questions.js";
+import { questionBank, topics, questionCounts, topicDetails, topicDifficultyCounts } from "./questions.js";
 import { createAdaptiveState, evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
 import { recordMisconception } from "./misconceptionTracker.js";
 import { getAnalytics } from "./analytics.js";
@@ -111,17 +111,13 @@ function renderDashboard(analytics) {
   document.querySelector("#learningStatus").textContent = analytics.total ? `${analytics.total} ${analytics.total === 1 ? "answer" : "answers"} · ${progress.difficulty}` : "Ready to learn";
   document.querySelector("#notificationTitle").textContent = analytics.flaggedCount ? `${analytics.flaggedCount} repeated pattern${analytics.flaggedCount === 1 ? "" : "s"} detected` : analytics.misconceptions.length ? `${analytics.misconceptions.length} learning signal${analytics.misconceptions.length === 1 ? "" : "s"} tracked` : "You're all caught up.";
   document.querySelector("#notificationText").textContent = analytics.flaggedCount ? "A repeated misconception is ready for focused practice in the tracker." : analytics.misconceptions.length ? "An incorrect answer is being tracked. A pattern is flagged only after it repeats." : "Your learning signals will appear here as you practice.";
-  const topicBadges = {
-    JavaScript: { cls: "topic-badge-js", icon: "&lt;/&gt;" },
-    DBMS: { cls: "topic-badge-dbms", icon: "⛁" },
-    "Computer Networks": { cls: "topic-badge-net", icon: "☍" },
-  };
+  const topicMetaByName = Object.fromEntries(topicDetails.map((item) => [item.name, item]));
   document.querySelector("#topicProgress").innerHTML = analytics.topicStats.map((stat) => {
     const accuracy = stat.accuracy === null ? 0 : stat.accuracy;
     const shownAccuracy = stat.accuracy === null ? "—" : `${Math.round(stat.accuracy)}%`;
     const statusClass = stat.classification === "Strong" ? "status-strong" : stat.classification === "Needs improvement" ? "status-needs" : "";
-    const badge = topicBadges[stat.topic] ?? { cls: "topic-badge-js", icon: "◈" };
-    return `<div class="topic-row"><div class="topic-head-cell"><span class="topic-icon-badge ${badge.cls}" aria-hidden="true">${badge.icon}</span><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} ${stat.attempted === 1 ? "question" : "questions"}</small></div></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${shownAccuracy}<span class="topic-status ${statusClass}">${stat.attempted < 3 ? "Not enough data" : stat.classification}</span></div></div>`;
+    const meta = topicMetaByName[stat.topic] ?? { badgeClass: "topic-badge-js", icon: "◈" };
+    return `<div class="topic-row"><div class="topic-head-cell"><span class="topic-icon-badge ${meta.badgeClass}" aria-hidden="true">${meta.icon}</span><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} ${stat.attempted === 1 ? "question" : "questions"}</small></div></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${shownAccuracy}<span class="topic-status ${statusClass}">${stat.attempted < 3 ? "Not enough data" : stat.classification}</span></div></div>`;
   }).join("");
   document.querySelector("#strongestTopic").textContent = analytics.strongestTopic ? analytics.strongestTopic.topic : "Not enough data";
   document.querySelector("#weakestTopic").textContent = analytics.weakestTopic ? analytics.weakestTopic.topic : "Not enough data";
@@ -159,10 +155,19 @@ function renderActivityChart() {
 function renderAnalytics(analytics) {
   toggleEmpty("topicChartEmpty", analytics.total === 0);
   if (analytics.total) {
+    const topicMetaByName = Object.fromEntries(topicDetails.map((item) => [item.name, item]));
     const defaults = chartOptions();
     makeChart("topics", "topicChart", {
       type: "bar",
-      data: { labels: analytics.topicStats.map((stat) => stat.topic === "Computer Networks" ? "Networks" : stat.topic), datasets: [{ data: analytics.topicStats.map((stat) => stat.accuracy === null ? 0 : stat.accuracy), backgroundColor: ["#8052E8", "#70A5FF", "#75D6A1"], borderRadius: 10, maxBarThickness: 42 }] },
+      data: {
+        labels: analytics.topicStats.map((stat) => topicMetaByName[stat.topic]?.shortLabel ?? stat.topic),
+        datasets: [{
+          data: analytics.topicStats.map((stat) => stat.accuracy === null ? 0 : stat.accuracy),
+          backgroundColor: analytics.topicStats.map((stat) => topicMetaByName[stat.topic]?.color ?? "#8052E8"),
+          borderRadius: 10,
+          maxBarThickness: 38,
+        }],
+      },
       options: { ...defaults, scales: { ...defaults.scales, y: { ...defaults.scales.y, suggestedMax: 100 } } },
     });
   } else {
@@ -207,13 +212,55 @@ function renderAdaptationHistory() {
   list.innerHTML = entries.length ? entries.map((entry) => `<div class="adaptation-entry"><span class="adaptation-entry-icon">${entry.previousDifficulty !== entry.newDifficulty ? "↕" : "·"}</span><div><p><strong>${entry.questionId}</strong> · ${entry.correct ? "Correct" : "Incorrect"}</p><p>${entry.previousDifficulty} → ${entry.newDifficulty}</p><small>${entry.reason}</small></div></div>`).join("") : `<div class="empty-log"><span>⌁</span><p>Your difficulty decisions will appear here after each answer.</p></div>`;
 }
 
-function renderTopicChooser() {
+function renderTopicChooser(analytics = getAnalytics(progress)) {
+  const statsByTopic = Object.fromEntries(analytics.topicStats.map((stat) => [stat.topic, stat]));
   const options = ["All topics", ...topics].map((topic) => {
     const count = topic === "All topics" ? questionBank.length : questionCounts[topic];
     return `<option value="${topic}" ${selectedTopic === topic ? "selected" : ""}>${topic} · ${count}</option>`;
   }).join("");
-  const counts = topics.map((topic) => `<span>${topic}<strong>${questionCounts[topic]}</strong></span>`).join("");
-  return `<div class="topic-choice"><label class="topic-select-wrap" for="quizTopicSelect"><span>Choose a topic</span><select id="quizTopicSelect">${options}</select></label><div class="topic-counts" aria-label="Question count by topic">${counts}<span>Total<strong>${questionBank.length}</strong></span></div></div>`;
+
+  const cards = topicDetails.map((detail) => {
+    const counts = topicDifficultyCounts[detail.name];
+    const stat = statsByTopic[detail.name];
+    const isSelected = selectedTopic === detail.name;
+    const progressText = stat && stat.attempted > 0
+      ? `${stat.attempted}/${counts.total} answered · ${Math.round(stat.accuracy)}% accuracy`
+      : "Not started yet";
+
+    return `
+      <button type="button" class="topic-select-card ${isSelected ? "is-selected" : ""}" data-select-topic="${detail.name}" aria-pressed="${isSelected}">
+        <div class="topic-card-top">
+          <span class="topic-icon-badge ${detail.badgeClass}" aria-hidden="true">${detail.icon}</span>
+          <div class="topic-card-heading">
+            <strong>${detail.name}</strong>
+            <span class="topic-card-total">${counts.total} questions</span>
+          </div>
+        </div>
+        <p class="topic-card-desc">${detail.description}</p>
+        <div class="topic-card-meta">
+          <span class="diff-pill diff-easy">Easy ${counts.Easy}</span>
+          <span class="diff-pill diff-medium">Medium ${counts.Medium}</span>
+          <span class="diff-pill diff-hard">Hard ${counts.Hard}</span>
+        </div>
+        <div class="topic-card-progress">${progressText}</div>
+      </button>
+    `;
+  }).join("");
+
+  return `
+    <div class="topic-choice">
+      <div class="topic-all-row">
+        <label class="topic-select-wrap" for="quizTopicSelect">
+          <span>Selected focus</span>
+          <select id="quizTopicSelect">${options}</select>
+        </label>
+        <button type="button" class="topic-all-pill ${selectedTopic === "All topics" ? "is-selected" : ""}" data-select-topic="All topics" aria-pressed="${selectedTopic === "All topics"}">
+          All topics · ${questionBank.length}
+        </button>
+      </div>
+      <div class="topic-card-grid" role="group" aria-label="Choose a learning topic">${cards}</div>
+    </div>
+  `;
 }
 
 function renderQuiz() {
@@ -388,13 +435,20 @@ document.querySelector("#quizCard").addEventListener("click", (event) => {
   if (target.id === "startQuiz") startSession();
   else if (target.id === "submitAnswer") submitAnswer();
   else if (target.id === "nextQuestion") advanceQuestion();
+  else if (target.dataset.selectTopic !== undefined) {
+    selectedTopic = target.dataset.selectTopic;
+    renderQuiz();
+  }
   else if (target.dataset.answer !== undefined && !session.result) {
     session.selectedAnswer = Number(target.dataset.answer);
     renderQuiz();
   }
 });
 document.querySelector("#quizCard").addEventListener("change", (event) => {
-  if (event.target.id === "quizTopicSelect") selectedTopic = event.target.value;
+  if (event.target.id === "quizTopicSelect") {
+    selectedTopic = event.target.value;
+    renderQuiz();
+  }
 });
 document.querySelector("#recommendationPractice").addEventListener("click", () => {
   const recommendation = getAnalytics(progress).recommendation;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createAdaptiveState, evaluateAnswer, selectQuestion } from "../js/adaptiveEngine.js";
-import { questionBank } from "../js/questions.js";
+import { questionBank, questionCounts } from "../js/questions.js";
 
 const question = questionBank.find((item) => item.topic === "JavaScript" && item.difficulty === "Medium");
 const incorrectOption = Number(Object.keys(question.misconceptionMap)[0]);
@@ -83,8 +83,8 @@ function incorrectAnswer(state, target = question) {
     correctAnswer(state, next);
     next = selectQuestion(state);
   }
-  assert.equal(state.answeredQuestionIds.length, 10);
-  assert.equal(state.correctCount, 10);
+  assert.equal(state.answeredQuestionIds.length, questionCounts.JavaScript);
+  assert.equal(state.correctCount, questionCounts.JavaScript);
   assert.equal(state.incorrectCount, 0);
   assert.equal(selectQuestion(state), null);
   console.log("PASS TEST 7: all topic questions exhaust cleanly with actual session results.");
