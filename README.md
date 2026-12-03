@@ -18,6 +18,9 @@ The app is static and needs no build or package installation. Chart.js and the t
 - Dashboard, analytics, topic classifications, practice recommendations, and charts derive from the learner's answer history. Topic labels require at least three attempts; otherwise the UI says "Not enough data".
 - Strong and support learner simulations use the same question selector, difficulty updates, and misconception tracker as the quiz. The deterministic profiles make repeatable hackathon demos.
 - Progress is stored under `mindtrack-ai-progress-v1` in LocalStorage. Use **Reset progress** on the dashboard to clear it after confirmation.
+- Learning Analytics is the personalized Learner View: answer totals, six-topic and concept performance, difficulty breakdowns, misconception summary, targeted next practice, and charts are derived from that learner's saved history.
+- Use the profile selector in the top bar to switch between Student and Learner 2. Histories and misconception records remain separate in the existing LocalStorage record.
+- Concept labels need at least two attempts. Time-series charts are hidden unless at least three timestamped answers span two different dates.
 
 ## Demo flow
 
@@ -28,7 +31,7 @@ The app is static and needs no build or package installation. Chart.js and the t
 5. Open Learner simulation and run the comparison. The strong learner trends toward Hard; the support learner trends toward Easy and can surface a repeated ACID-property misconception.
 6. Refresh to demonstrate persistence. Reset progress to return to the initial state.
 
-## Adaptive engine tests
+## Regression tests
 
 Run the seven adaptive-state regression scenarios with Node.js:
 
@@ -42,6 +45,12 @@ Run the misconception tracker and 180-question integrity scenarios with Node.js:
 node --experimental-default-type=module ./tests/misconceptionTracker.test.js
 ```
 
+Run the personalized learner-view calculations, recommendations, persistence, and learner-separation scenarios with Node.js:
+
+```sh
+node --experimental-default-type=module ./tests/learnerView.test.js
+```
+
 ## Project structure
 
 ```text
@@ -50,6 +59,7 @@ style.css
 js/
   app.js
   questions.js
+  learnerView.js
   adaptiveEngine.js
   misconceptionTracker.js
   analytics.js
@@ -57,5 +67,6 @@ js/
   storage.js
 tests/
   adaptiveEngine.test.js
+  learnerView.test.js
   misconceptionTracker.test.js
 ```
