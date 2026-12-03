@@ -67,7 +67,7 @@ export function evaluateAnswer(state, question, selectedAnswer, { record = true 
   state.currentDifficulty = nextDifficulty;
   if ("difficulty" in state) state.difficulty = nextDifficulty;
 
-  const misconception = correct ? null : question.misconceptionMap[selectedAnswer] ?? null;
+  const misconception = correct ? null : question.misconceptionMap?.[selectedAnswer] ?? null;
   const result = {
     questionId: question.id,
     topic: question.topic,

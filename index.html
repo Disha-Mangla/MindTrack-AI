@@ -498,7 +498,7 @@
               <p class="heading-subtitle">Understand the thinking behind a wrong answer, then practice the idea that
                 untangles it.</p>
             </div>
-            <div class="tracker-summary"><strong id="trackerTotal">0</strong><span>patterns identified</span></div>
+            <div class="tracker-kpis"><div class="tracker-summary"><strong id="trackerTotal">0</strong><span>misconceptions detected</span></div><div class="tracker-summary flagged-summary"><strong id="trackerFlagged">0</strong><span>repeated patterns flagged</span></div></div>
           </div>
           <div class="tracker-banner">
             <div class="tracker-banner-icon">◎</div>
@@ -507,6 +507,17 @@
             </div>
             <div class="flag-legend"><span class="severity-dot dot-watch"></span> Watch<span
                 class="severity-dot dot-flagged"></span> Repeated</div>
+          </div>
+          <div class="tracker-overview">
+            <section class="panel tracker-topic-panel">
+              <div class="panel-heading"><div><p class="eyebrow">TOPIC DISTRIBUTION</p><h2>Where misconceptions appear</h2></div><span class="tracker-total-occurrences" id="trackerOccurrences">0 occurrences</span></div>
+              <div class="tracker-chart-wrap"><canvas id="misconceptionTopicChart" aria-label="Misconception occurrences by topic"></canvas></div>
+              <div class="tracker-topic-rows" id="misconceptionTopicRows"></div>
+            </section>
+            <section class="panel tracker-concept-panel">
+              <div class="panel-heading"><div><p class="eyebrow">CONCEPT BREAKDOWN</p><h2>Ideas to revisit</h2></div></div>
+              <div class="tracker-concept-list" id="misconceptionConceptBreakdown"><div class="empty-inline"><span class="empty-icon">⌖</span><div><strong>No concepts to review yet</strong><p>Concept counts appear after an incorrect answer.</p></div></div></div>
+            </section>
           </div>
           <div class="misconception-list" id="misconceptionList">
             <div class="large-empty panel">

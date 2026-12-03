@@ -12,9 +12,9 @@ The app is static and needs no build or package installation. Chart.js and the t
 
 ## Features
 
-- 30 authored multiple-choice questions across JavaScript, DBMS, and Computer Networks; every topic has 3 Easy, 4 Medium, and 3 Hard questions.
+- 180 authored multiple-choice questions across six topics, with 30 questions per topic and difficulty/concept tags.
 - Adaptive practice starts at Medium. Two consecutive correct answers move up one level; an incorrect answer moves down one level and resets the streak. Easy and Hard are the bounds.
-- Each incorrect distractor maps to a misconception ID and explanation. A pattern is flagged only after that ID occurs twice.
+- Each incorrect distractor maps to a named misconception ID and explanation. Repeated IDs are grouped per learner and flagged on the second occurrence; correct answers do not change those counts.
 - Dashboard, analytics, topic classifications, practice recommendations, and charts derive from the learner's answer history. Topic labels require at least three attempts; otherwise the UI says "Not enough data".
 - Strong and support learner simulations use the same question selector, difficulty updates, and misconception tracker as the quiz. The deterministic profiles make repeatable hackathon demos.
 - Progress is stored under `mindtrack-ai-progress-v1` in LocalStorage. Use **Reset progress** on the dashboard to clear it after confirmation.
@@ -36,6 +36,12 @@ Run the seven adaptive-state regression scenarios with Node.js:
 node --experimental-default-type=module ./tests/adaptiveEngine.test.js
 ```
 
+Run the misconception tracker and 180-question integrity scenarios with Node.js:
+
+```sh
+node --experimental-default-type=module ./tests/misconceptionTracker.test.js
+```
+
 ## Project structure
 
 ```text
@@ -49,4 +55,7 @@ js/
   analytics.js
   simulation.js
   storage.js
+tests/
+  adaptiveEngine.test.js
+  misconceptionTracker.test.js
 ```
