@@ -584,9 +584,26 @@
               <div class="panel-heading"><div><p class="eyebrow">CHALLENGE LEVEL</p><h2>Performance by difficulty</h2></div></div>
               <div class="learner-chart-wrap"><canvas id="difficultyPerformanceChart" aria-label="Accuracy by difficulty"></canvas><div class="chart-empty" id="difficultyPerformanceEmpty"><strong>No difficulty data yet.</strong><p>Performance appears after quiz answers.</p></div></div>
             </section>
-            <section class="panel learner-chart-panel timeline-panel" id="timelinePanel" hidden>
-              <div class="panel-heading"><div><p class="eyebrow">OVER TIME</p><h2>Learning progress</h2></div></div>
-              <div class="learner-chart-wrap"><canvas id="learnerTimelineChart" aria-label="Learning accuracy over time"></canvas></div>
+            <section class="panel learner-chart-panel timeline-panel" id="timelinePanel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">OVER TIME</p>
+                  <h2>Learning progress</h2>
+                </div>
+                <div class="timeline-filters" role="group" aria-label="Learning progress time range">
+                  <button type="button" class="timeline-filter-btn" data-timeline-range="7">Last 7 days</button>
+                  <button type="button" class="timeline-filter-btn" data-timeline-range="30">Last 30 days</button>
+                  <button type="button" class="timeline-filter-btn is-active" data-timeline-range="all">All time</button>
+                </div>
+              </div>
+              <div class="learner-chart-wrap timeline-chart-wrap">
+                <canvas id="learnerTimelineChart" aria-label="Learning progress over time"></canvas>
+                <div class="chart-empty" id="timelineEmpty">
+                  <strong id="timelineEmptyTitle">Your learning journey starts here</strong>
+                  <p id="timelineEmptyText">Complete your first practice session to see your learning progress over time.</p>
+                  <button class="button button-primary timeline-empty-cta" id="timelineStartPractice" type="button" data-go="quiz">Start practicing <span>→</span></button>
+                </div>
+              </div>
             </section>
           </div>
           <section class="panel learner-topics-panel">

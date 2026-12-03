@@ -232,10 +232,32 @@ function renderAnalytics(analytics) {
           data: analytics.topicStats.map((stat) => stat.accuracy === null ? 0 : stat.accuracy),
           backgroundColor: analytics.topicStats.map((stat) => topicMetaByName[stat.topic]?.color ?? "#8052E8"),
           borderRadius: 10,
-          maxBarThickness: 38,
+          borderSkipped: false,
+          maxBarThickness: 36,
+          barPercentage: 0.68,
+          categoryPercentage: 0.72,
         }],
       },
-      options: { ...defaults, scales: { ...defaults.scales, y: { ...defaults.scales.y, suggestedMax: 100 } } },
+      options: {
+        ...defaults,
+        scales: {
+          ...defaults.scales,
+          y: { ...defaults.scales.y, min: 0, max: 100, ticks: { ...defaults.scales.y.ticks, stepSize: 25 } },
+        },
+        plugins: {
+          ...defaults.plugins,
+          tooltip: {
+            ...defaults.plugins.tooltip,
+            callbacks: {
+              label: (context) => {
+                const stat = analytics.topicStats[context.dataIndex];
+                if (!stat || stat.accuracy === null) return `${stat?.topic ?? "Topic"}: No attempts yet`;
+                return `${stat.topic}: ${Math.round(stat.accuracy)}% (${stat.correct}/${stat.attempted})`;
+              },
+            },
+          },
+        },
+      },
     });
   } else {
     charts.topics?.destroy();
@@ -268,6 +290,27 @@ function renderAnalytics(analytics) {
   renderPracticeRecommendations(analytics);
 }
 
+let selectedTimelineRange = "all";
+
+function filterDailyPerformance(dailyPerformance = [], range = "all") {
+  if (range === "all" || !dailyPerformance.length) return dailyPerformance;
+  const days = Number(range);
+  if (!Number.isFinite(days) || days <= 0) return dailyPerformance;
+  const cutoff = new Date();
+  cutoff.setUTCHours(0, 0, 0, 0);
+  cutoff.setUTCDate(cutoff.getUTCDate() - (days - 1));
+  const cutoffKey = cutoff.toISOString().slice(0, 10);
+  return dailyPerformance.filter((day) => day.date >= cutoffKey);
+}
+
+function formatTimelineDateLabel(dateKey) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  if (!year || !month || !day) return dateKey;
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(
+    new Date(Date.UTC(year, month - 1, day))
+  );
+}
+
 function renderLearnerMetrics(analytics) {
   document.querySelector("#learnerAttempted").textContent = analytics.totalAttempted;
   document.querySelector("#learnerAttemptedNote").textContent = analytics.totalAttempted ? "Recorded answers" : "No answers yet";
@@ -278,20 +321,127 @@ function renderLearnerMetrics(analytics) {
   document.querySelector("#learnerFlagged").textContent = `${analytics.flaggedMisconceptions} flagged`;
   document.querySelector("#learnerDifficulty").textContent = analytics.currentDifficulty;
   document.querySelector("#learnerDifficultyNote").textContent = `${analytics.difficultyChanges} adaptive changes · ${analytics.topicsAttempted} of ${analytics.topicStats.length} topics attempted`;
-  document.querySelector("#timelinePanel").hidden = !analytics.hasMeaningfulTimeline;
+  document.querySelectorAll("[data-timeline-range]").forEach((btn) => {
+    const active = btn.dataset.timelineRange === selectedTimelineRange;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
 }
 
+function createClayGradient(chart, topColor, bottomColor) {
+  const { ctx, chartArea } = chart;
+  if (!chartArea) return topColor;
+  const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+  gradient.addColorStop(0, topColor);
+  gradient.addColorStop(1, bottomColor);
+  return gradient;
+}
+
+const clayChartShadowPlugin = {
+  id: "clayChartShadow",
+  beforeDatasetsDraw(chart) {
+    const { ctx } = chart;
+    ctx.save();
+    ctx.shadowColor = isDarkTheme() ? "rgba(7, 4, 22, 0.42)" : "rgba(88, 53, 181, 0.14)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 4;
+  },
+  afterDatasetsDraw(chart) {
+    chart.ctx.restore();
+  },
+};
+
 function renderLearnerCharts(analytics) {
+  const dark = isDarkTheme();
+  const cardSurface = dark ? "#1B1736" : "#FAF8FF";
+  const textPrimary = dark ? "#F3F0FF" : "#211747";
+  const textSecondary = dark ? "#A9A0CA" : "#746B91";
+  const accentText = dark ? "#CBB7FF" : "#5835B5";
+
   const outcomesEmpty = analytics.totalAttempted === 0;
   toggleEmpty("answerOutcomeEmpty", outcomesEmpty);
   if (outcomesEmpty) {
     charts.outcomes?.destroy();
     delete charts.outcomes;
   } else {
+    const defaults = chartOptions();
+    const totalAttempts = analytics.totalAttempted;
+    const accuracyText = analytics.accuracy === null ? "" : `${Math.round(analytics.accuracy)}% accuracy`;
+    const donutCenterPlugin = {
+      id: "donutCenterSummary",
+      afterDraw(chart) {
+        const meta = chart.getDatasetMeta(0);
+        const arc = meta?.data?.[0];
+        if (!arc) return;
+        const { ctx } = chart;
+        const { x, y } = arc;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = textPrimary;
+        ctx.font = '800 22px "Plus Jakarta Sans", "DM Sans", sans-serif';
+        ctx.fillText(String(totalAttempts), x, y - (accuracyText ? 11 : 6));
+        ctx.fillStyle = textSecondary;
+        ctx.font = '600 10.5px "DM Sans", sans-serif';
+        ctx.fillText(totalAttempts === 1 ? "Total Answer" : "Total Answers", x, y + (accuracyText ? 6 : 11));
+        if (accuracyText) {
+          ctx.fillStyle = accentText;
+          ctx.font = '700 10.5px "DM Sans", sans-serif';
+          ctx.fillText(accuracyText, x, y + 20);
+        }
+        ctx.restore();
+      },
+    };
     makeChart("outcomes", "answerOutcomeChart", {
       type: "doughnut",
-      data: { labels: ["Correct", "Incorrect"], datasets: [{ data: [analytics.correct, analytics.incorrect], backgroundColor: ["#75D6A1", "#FF929F"], borderColor: isDarkTheme() ? "#1B1736" : "#FAF8FF", borderWidth: 3, hoverOffset: 5 }] },
-      options: { responsive: true, maintainAspectRatio: false, cutout: "68%", plugins: { legend: { position: "bottom", labels: { color: isDarkTheme() ? "#F3F0FF" : "#211747", usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 18, font: { family: "DM Sans", size: 10 } } }, tooltip: chartOptions().plugins.tooltip } },
+      data: {
+        labels: ["Correct", "Incorrect"],
+        datasets: [{
+          data: [analytics.correct, analytics.incorrect],
+          backgroundColor: (context) => (
+            context.dataIndex === 0
+              ? createClayGradient(context.chart, "#8BE6B5", "#56C68C")
+              : createClayGradient(context.chart, "#FFB3BD", "#FF7E91")
+          ),
+          borderColor: cardSurface,
+          borderWidth: 3,
+          borderRadius: 8,
+          spacing: 3,
+          hoverOffset: 6,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "70%",
+        animation: { animateRotate: true, animateScale: true, duration: 550 },
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: {
+              color: textPrimary,
+              usePointStyle: true,
+              pointStyle: "circle",
+              boxWidth: 9,
+              boxHeight: 9,
+              padding: 18,
+              font: { family: "DM Sans", size: 11.5, weight: "600" },
+            },
+          },
+          tooltip: {
+            ...defaults.plugins.tooltip,
+            callbacks: {
+              label: (context) => {
+                const value = context.raw ?? 0;
+                const pct = totalAttempts ? Math.round((value / totalAttempts) * 100) : 0;
+                return `${context.label}: ${value} (${pct}%)`;
+              },
+            },
+          },
+        },
+      },
+      plugins: [clayChartShadowPlugin, donutCenterPlugin],
     });
   }
 
@@ -304,24 +454,207 @@ function renderLearnerCharts(analytics) {
     const defaults = chartOptions();
     makeChart("difficulty", "difficultyPerformanceChart", {
       type: "bar",
-      data: { labels: difficulties, datasets: [
-        { label: "Correct", data: difficulties.map((difficulty) => analytics.difficultyStats[difficulty].correct), backgroundColor: "rgba(117,214,161,.82)", borderRadius: 5 },
-        { label: "Incorrect", data: difficulties.map((difficulty) => analytics.difficultyStats[difficulty].incorrect), backgroundColor: "rgba(255,146,159,.78)", borderRadius: 5 },
-      ] },
-      options: { ...defaults, scales: { ...defaults.scales, x: { ...defaults.scales.x, stacked: true }, y: { ...defaults.scales.y, stacked: true, min: 0, max: undefined, ticks: { ...defaults.scales.y.ticks, callback: (value) => value } } }, plugins: { ...defaults.plugins, legend: { display: true, position: "bottom", labels: { color: isDarkTheme() ? "#F3F0FF" : "#211747", usePointStyle: true, boxWidth: 8, boxHeight: 8, font: { family: "DM Sans", size: 10 } } } } },
+      data: {
+        labels: difficulties,
+        datasets: [
+          {
+            label: "Correct",
+            data: difficulties.map((difficulty) => analytics.difficultyStats[difficulty].correct),
+            backgroundColor: (context) => createClayGradient(context.chart, "#8BE6B5", "#59C88F"),
+            borderColor: cardSurface,
+            borderWidth: 1.5,
+            borderRadius: 10,
+            borderSkipped: false,
+            maxBarThickness: 42,
+            barPercentage: 0.56,
+            categoryPercentage: 0.7,
+          },
+          {
+            label: "Incorrect",
+            data: difficulties.map((difficulty) => analytics.difficultyStats[difficulty].incorrect),
+            backgroundColor: (context) => createClayGradient(context.chart, "#FFB3BD", "#FF8093"),
+            borderColor: cardSurface,
+            borderWidth: 1.5,
+            borderRadius: 10,
+            borderSkipped: false,
+            maxBarThickness: 42,
+            barPercentage: 0.56,
+            categoryPercentage: 0.7,
+          },
+        ],
+      },
+      options: {
+        ...defaults,
+        animation: { duration: 500 },
+        scales: {
+          ...defaults.scales,
+          x: {
+            ...defaults.scales.x,
+            stacked: true,
+            ticks: { ...defaults.scales.x.ticks, color: textPrimary, font: { family: "DM Sans", size: 11.5, weight: "600" } },
+          },
+          y: {
+            ...defaults.scales.y,
+            stacked: true,
+            min: 0,
+            max: undefined,
+            grid: { color: dark ? "rgba(188, 164, 255, 0.1)" : "rgba(188, 164, 255, 0.16)" },
+            ticks: { ...defaults.scales.y.ticks, precision: 0, stepSize: undefined, callback: (value) => value },
+          },
+        },
+        plugins: {
+          ...defaults.plugins,
+          legend: {
+            display: true,
+            position: "bottom",
+            labels: {
+              color: textPrimary,
+              usePointStyle: true,
+              pointStyle: "circle",
+              boxWidth: 9,
+              boxHeight: 9,
+              padding: 18,
+              font: { family: "DM Sans", size: 11.5, weight: "600" },
+            },
+          },
+          tooltip: {
+            ...defaults.plugins.tooltip,
+            callbacks: {
+              afterBody: (items) => {
+                const idx = items?.[0]?.dataIndex;
+                const diff = difficulties[idx];
+                const stat = diff ? analytics.difficultyStats[diff] : null;
+                if (!stat || !stat.attempted) return "";
+                return `Total: ${stat.attempted} · Accuracy: ${Math.round((stat.correct / stat.attempted) * 100)}%`;
+              },
+            },
+          },
+        },
+      },
+      plugins: [clayChartShadowPlugin],
     });
   }
 
-  if (analytics.hasMeaningfulTimeline) {
+  const filteredTimeline = filterDailyPerformance(analytics.dailyPerformance, selectedTimelineRange);
+  const timelineEmptyTitle = document.querySelector("#timelineEmptyTitle");
+  const timelineEmptyText = document.querySelector("#timelineEmptyText");
+  const timelineStartBtn = document.querySelector("#timelineStartPractice");
+
+  if (analytics.totalAttempted === 0) {
+    charts.timeline?.destroy();
+    delete charts.timeline;
+    if (timelineEmptyTitle) timelineEmptyTitle.textContent = "Your learning journey starts here";
+    if (timelineEmptyText) timelineEmptyText.textContent = "Complete your first practice session to see your learning progress over time.";
+    if (timelineStartBtn) timelineStartBtn.hidden = false;
+    toggleEmpty("timelineEmpty", true);
+  } else if (analytics.dailyPerformance.length === 0) {
+    charts.timeline?.destroy();
+    delete charts.timeline;
+    if (timelineEmptyTitle) timelineEmptyTitle.textContent = "Timeline data is unavailable";
+    if (timelineEmptyText) timelineEmptyText.textContent = "Recorded attempts do not include valid timestamps.";
+    if (timelineStartBtn) timelineStartBtn.hidden = true;
+    toggleEmpty("timelineEmpty", true);
+  } else if (filteredTimeline.length === 0) {
+    charts.timeline?.destroy();
+    delete charts.timeline;
+    if (timelineEmptyTitle) timelineEmptyTitle.textContent = "No practice in this period";
+    if (timelineEmptyText) timelineEmptyText.textContent = "Try switching to All time or start a new practice session.";
+    if (timelineStartBtn) timelineStartBtn.hidden = false;
+    toggleEmpty("timelineEmpty", true);
+  } else {
+    toggleEmpty("timelineEmpty", false);
     const defaults = chartOptions();
     makeChart("timeline", "learnerTimelineChart", {
       type: "line",
-      data: { labels: analytics.dailyPerformance.map((day) => day.date), datasets: [{ label: "Daily accuracy", data: analytics.dailyPerformance.map((day) => Math.round(day.accuracy)), borderColor: "#70A5FF", backgroundColor: "rgba(112,165,255,.14)", fill: true, tension: .3, pointRadius: 4, borderWidth: 2.5 }] },
-      options: { ...defaults, scales: { ...defaults.scales, y: { ...defaults.scales.y, min: 0, max: 100 } } },
+      data: {
+        labels: filteredTimeline.map((day) => formatTimelineDateLabel(day.date)),
+        datasets: [
+          {
+            label: "Correct",
+            data: filteredTimeline.map((day) => day.correct),
+            borderColor: "#75D6A1",
+            backgroundColor: (context) => createClayGradient(context.chart, "rgba(117, 214, 161, 0.34)", "rgba(117, 214, 161, 0.02)"),
+            fill: true,
+            tension: 0.36,
+            borderWidth: 2.5,
+            borderCapStyle: "round",
+            borderJoinStyle: "round",
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            pointBackgroundColor: "#75D6A1",
+            pointBorderColor: cardSurface,
+            pointBorderWidth: 2,
+          },
+          {
+            label: "Incorrect",
+            data: filteredTimeline.map((day) => day.incorrect),
+            borderColor: "#FF929F",
+            backgroundColor: (context) => createClayGradient(context.chart, "rgba(255, 146, 159, 0.28)", "rgba(255, 146, 159, 0.02)"),
+            fill: true,
+            tension: 0.36,
+            borderWidth: 2.5,
+            borderCapStyle: "round",
+            borderJoinStyle: "round",
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            pointBackgroundColor: "#FF929F",
+            pointBorderColor: cardSurface,
+            pointBorderWidth: 2,
+          },
+        ],
+      },
+      options: {
+        ...defaults,
+        animation: { duration: 480 },
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          ...defaults.scales,
+          x: {
+            ...defaults.scales.x,
+            ticks: { ...defaults.scales.x.ticks, color: textSecondary, font: { family: "DM Sans", size: 11, weight: "600" } },
+          },
+          y: {
+            ...defaults.scales.y,
+            min: 0,
+            max: undefined,
+            grid: { color: dark ? "rgba(188, 164, 255, 0.1)" : "rgba(188, 164, 255, 0.16)" },
+            ticks: { ...defaults.scales.y.ticks, precision: 0, stepSize: undefined, callback: (value) => value },
+          },
+        },
+        plugins: {
+          ...defaults.plugins,
+          legend: {
+            display: true,
+            position: "bottom",
+            labels: {
+              color: textPrimary,
+              usePointStyle: true,
+              pointStyle: "circle",
+              boxWidth: 9,
+              boxHeight: 9,
+              padding: 18,
+              font: { family: "DM Sans", size: 11.5, weight: "600" },
+            },
+          },
+          tooltip: {
+            ...defaults.plugins.tooltip,
+            callbacks: {
+              title: (items) => {
+                const idx = items?.[0]?.dataIndex;
+                return filteredTimeline[idx]?.date ?? items?.[0]?.label ?? "";
+              },
+              afterBody: (items) => {
+                const idx = items?.[0]?.dataIndex;
+                const day = filteredTimeline[idx];
+                if (!day) return "";
+                return `Attempted: ${day.attempted} · Accuracy: ${Math.round(day.accuracy)}%`;
+              },
+            },
+          },
+        },
+      },
+      plugins: [clayChartShadowPlugin],
     });
-  } else {
-    charts.timeline?.destroy();
-    delete charts.timeline;
   }
 }
 
@@ -743,6 +1076,15 @@ document.querySelector("#resetProgress").addEventListener("click", () => {
 document.querySelector("#themeToggle")?.addEventListener("click", () => {
   applyTheme(isDarkTheme() ? "light" : "dark");
   renderAll();
+});
+
+document.querySelectorAll("[data-timeline-range]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    selectedTimelineRange = btn.dataset.timelineRange;
+    const analytics = getLearnerView(progress);
+    renderLearnerMetrics(analytics);
+    renderLearnerCharts(analytics);
+  });
 });
 
 const consistencyPanel = document.querySelector("#consistencyPanel");
