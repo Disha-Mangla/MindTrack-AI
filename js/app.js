@@ -1,6 +1,6 @@
 import { questionBank, topics, questionCounts, topicDetails, topicDifficultyCounts } from "./questions.js";
 import { createAdaptiveState, evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
-import { recordMisconception } from "./misconceptionTracker.js";
+import { misconceptionDashboard, misconceptionPractice, recordMisconception } from "./misconceptionTracker.js";
 import { getAnalytics } from "./analytics.js";
 import { runComparison } from "./simulation.js";
 import { loadProgress, saveProgress, resetProgress } from "./storage.js";
@@ -48,6 +48,7 @@ function initTheme() {
 function createSession(topic = null, focus = null) {
   return {
     ...createAdaptiveState(topic),
+    sessionId: globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     active: false,
     complete: false,
     selectedAnswer: null,
@@ -186,13 +187,50 @@ function renderAnalytics(analytics) {
 }
 
 function renderMisconceptions(analytics) {
-  document.querySelector("#trackerTotal").textContent = analytics.misconceptions.length;
+  const dashboard = misconceptionDashboard(progress);
+  document.querySelector("#trackerTotal").textContent = dashboard.totalMisconceptions;
+  document.querySelector("#trackerFlagged").textContent = dashboard.flaggedMisconceptions;
+  document.querySelector("#trackerOccurrences").textContent = `${dashboard.totalOccurrences} ${dashboard.totalOccurrences === 1 ? "occurrence" : "occurrences"}`;
+  document.querySelector("#misconceptionTopicRows").innerHTML = dashboard.topicBreakdown.map((item) => `<div class="tracker-topic-row"><span>${item.topic}</span><strong>${item.occurrences}</strong><small>${item.misconceptionCount} patterns · ${item.flaggedCount} flagged</small></div>`).join("");
+  document.querySelector("#misconceptionConceptBreakdown").innerHTML = dashboard.conceptBreakdown.length
+    ? dashboard.conceptBreakdown.map((item) => `<div class="tracker-concept-row"><div><strong>${item.concept}</strong><small>${item.topic}</small></div><span>${item.occurrences} ${item.occurrences === 1 ? "error" : "errors"}</span><small>${item.flaggedCount} flagged</small></div>`).join("")
+    : `<div class="empty-inline"><span class="empty-icon">⌖</span><div><strong>No concepts to review yet</strong><p>Concept counts appear after an incorrect answer.</p></div></div>`;
+  const chartColors = Object.fromEntries(topicDetails.map((detail) => [detail.name, detail.color]));
+  const maxOccurrences = Math.max(1, ...dashboard.topicBreakdown.map((item) => item.occurrences));
+  const topicChartDefaults = chartOptions({ max: Math.ceil(maxOccurrences * 1.2) || 1, step: Math.max(1, Math.ceil(maxOccurrences / 4)) });
+  makeChart("misconceptions", "misconceptionTopicChart", {
+    type: "bar",
+    data: {
+      labels: dashboard.topicBreakdown.map((item) => item.topic),
+      datasets: [{
+        data: dashboard.topicBreakdown.map((item) => item.occurrences),
+        backgroundColor: dashboard.topicBreakdown.map((item) => chartColors[item.topic] ?? "#8052E8"),
+        borderRadius: 7,
+        maxBarThickness: 32,
+      }],
+    },
+    options: {
+      ...topicChartDefaults,
+      plugins: {
+        ...topicChartDefaults.plugins,
+        tooltip: { ...topicChartDefaults.plugins.tooltip, callbacks: { label: (context) => {
+          const item = dashboard.topicBreakdown[context.dataIndex];
+          return `${item.occurrences} occurrences · ${item.flaggedCount} flagged patterns`;
+        } } },
+      },
+      scales: { ...topicChartDefaults.scales, y: { ...topicChartDefaults.scales.y, beginAtZero: true, ticks: { ...topicChartDefaults.scales.y.ticks, callback: (value) => value } } },
+    },
+  });
   const list = document.querySelector("#misconceptionList");
   if (!analytics.misconceptions.length) {
     list.innerHTML = `<div class="large-empty panel"><div class="large-empty-icon">◉</div><h2>No patterns yet.</h2><p>When an answer is incorrect, we'll connect the selected option to the concept behind it.</p><button class="button button-primary" data-go="quiz">Start a quiz <span class="button-arrow">↗</span></button></div>`;
     return;
   }
-  list.innerHTML = analytics.misconceptions.map((item) => `<article class="misconception-card"><div class="misconception-main"><div class="misconception-titleline"><h2>${item.id.replaceAll("_", " ")}</h2><span class="misconception-status ${item.flagged ? "is-flagged" : ""}"><i class="severity-dot ${item.flagged ? "dot-flagged" : "dot-watch"}"></i>${item.flagged ? "Repeated pattern" : "Watch"}</span></div><p>${item.description}</p><small class="misconception-practice">Suggested corrective practice: ${item.practice}</small><button class="misconception-practice practice-trigger" data-practice-topic="${item.topic}" data-practice-concept="${item.concept}" type="button">Practice this concept →</button></div><div class="misconception-detail"><small>ASSOCIATED TOPIC</small><span>${item.topic}</span><small>CONCEPT</small><span>${item.concept}</span></div><div class="misconception-count">${item.count}<small>${item.count === 1 ? "occurrence" : "occurrences"}</small></div></article>`).join("");
+  list.innerHTML = analytics.misconceptions.map((item) => {
+    const contexts = item.contexts.map((context) => `${context.topic} · ${context.concept}`).join("; ");
+    const description = item.descriptionVariants?.length > 1 ? item.descriptionVariants.join(" ") : item.description;
+    return `<article class="misconception-card"><div class="misconception-main"><div class="misconception-titleline"><h2>${item.misconceptionName}</h2><span class="misconception-status ${item.isFlagged ? "is-flagged" : ""}"><i class="severity-dot ${item.isFlagged ? "dot-flagged" : "dot-watch"}"></i>${item.isFlagged ? "Repeated pattern" : "Watch"}</span></div><p>${description}</p><small class="misconception-practice">${contexts}</small><p class="misconception-practice">Suggested corrective practice: ${item.practice}</p>${item.practiceQuestions.length ? `<button class="misconception-practice practice-trigger" data-practice-topic="${item.topic}" data-practice-concept="${item.concept}" type="button">Practice this concept → <span>${item.practiceQuestions.map((question) => question.id).join(", ")}</span></button>` : ""}</div><div class="misconception-detail"><small>QUESTION IDS</small><span>${item.affectedQuestionIds.join(", ")}</span><small>FLAG STATUS</small><span>${item.isFlagged ? "Flagged for review" : "First occurrence"}</span></div><div class="misconception-count">${item.occurrenceCount}<small>${item.occurrenceCount === 1 ? "occurrence" : "occurrences"}</small></div></article>`;
+  }).join("");
 }
 
 function renderSessionStats() {
@@ -290,7 +328,8 @@ function renderQuiz() {
     if (answered && index === session.selectedAnswer && !session.result.correct) classes += " is-wrong";
     return `<button class="${classes}" type="button" data-answer="${index}" ${answered ? "disabled" : ""}><span class="option-key">${optionLetters[index]}</span><span>${option}</span></button>`;
   }).join("");
-  const feedback = answered ? `<div class="answer-feedback ${session.result.correct ? "" : "is-wrong"}"><strong>${session.result.correct ? "That's right." : "Not quite. Here's the useful part."}</strong>${session.result.explanation}</div>${session.result.misconception ? `<div class="decision-note"><span>◎</span><span>Possible misconception: ${session.result.misconception.description} This pattern is ${progress.misconceptions[session.result.misconception.id].count >= 2 ? "now repeated and flagged" : "being tracked; it will be flagged if it appears again"}.</span></div>` : ""}` : "";
+  const tracking = session.result?.misconceptionTracking;
+  const feedback = answered ? `<div class="answer-feedback ${session.result.correct ? "" : "is-wrong"}"><strong>${session.result.correct ? "That's right." : "Not quite. Here's the useful part."}</strong>${session.result.explanation}</div>${session.result.correct ? "" : tracking?.status === "recorded" ? `<div class="misconception-feedback ${tracking.record.isFlagged ? "is-flagged" : ""}" ${tracking.newlyFlagged ? 'role="alert"' : ""}><div class="misconception-feedback-heading"><strong>${tracking.record.misconceptionName}</strong><span class="misconception-status ${tracking.record.isFlagged ? "is-flagged" : ""}">${tracking.record.isFlagged ? tracking.newlyFlagged ? "Newly flagged" : "Flagged" : "Watch"}</span></div><p>${session.result.misconception.description}</p><div class="misconception-feedback-meta">${question.topic} · ${question.concept} · ${tracking.record.occurrenceCount} ${tracking.record.occurrenceCount === 1 ? "occurrence" : "occurrences"}</div><small>${tracking.practice ?? ""}</small>${tracking.newlyFlagged ? `<strong class="new-flag-warning">⚠ This misconception has appeared twice and is now flagged for focused review.</strong>` : ""}</div>` : `<div class="misconception-feedback mapping-missing" role="status"><strong>No misconception mapping is available for this option.</strong><p>The incorrect answer was recorded, but no label was assigned.</p></div>`}` : "";
   const fallbackMessage = session.selectionNotice ? `<div class="selection-notice">${session.selectionNotice}</div>` : "";
   const adaptationFeedback = answered ? `<div class="adaptation-feedback"><div><small>PREVIOUS</small><strong>${session.result.previousDifficulty}</strong></div><span class="adaptation-arrow">→</span><div><small>NEXT DIFFICULTY</small><strong class="difficulty-${session.result.newDifficulty.toLowerCase()}">${session.result.newDifficulty}</strong></div><p>${session.result.reason}</p></div>` : "";
   card.innerHTML = `<div class="question-card"><div class="question-topline"><div class="question-meta"><span class="question-tag">${question.topic}</span><span class="question-tag difficulty-${question.difficulty.toLowerCase()}">${question.difficulty}</span></div><div class="question-progress"><span style="width:${session.answeredQuestionIds.length / total * 100}%"></span></div><span>Question ${questionNumber} of ${total}</span></div>${fallbackMessage}<p class="eyebrow">${question.concept.toUpperCase()}</p><h2>${question.question}</h2><div class="option-list">${optionMarkup}</div>${feedback}${adaptationFeedback}<div class="question-submit-row">${answered ? `<span class="question-hint">${question.id} · ${question.difficulty} question</span><button class="button button-primary" id="nextQuestion">Next question <span>→</span></button>` : `<span class="question-hint">Select one answer to continue</span><button class="button button-primary" id="submitAnswer" ${session.selectedAnswer === null ? "disabled" : ""}>Submit answer <span>→</span></button>`}</div></div>`;
@@ -328,7 +367,14 @@ function startSession(focus = null) {
 function submitAnswer() {
   if (!session.currentQuestion || session.selectedAnswer === null || session.result) return;
   session.result = evaluateAnswer(session, session.currentQuestion, session.selectedAnswer);
-  recordMisconception(progress, session.currentQuestion, session.selectedAnswer, session.result);
+  const tracking = recordMisconception(progress, session.currentQuestion, session.selectedAnswer, session.result, {
+    learnerId: progress.learnerId,
+    eventId: `${session.sessionId}:${session.currentQuestion.id}`,
+  });
+  session.result.misconceptionTracking = tracking;
+  if (tracking.record) {
+    tracking.practice = misconceptionPractice(progress, questionBank).find((item) => item.misconceptionId === tracking.record.misconceptionId)?.practice;
+  }
   if (session.result.correct) {
     session.streak += 1;
   } else {
