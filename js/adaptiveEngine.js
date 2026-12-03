@@ -3,56 +3,69 @@ import { questionBank, difficulties } from "./questions.js";
 const level = Object.fromEntries(difficulties.map((difficulty, index) => [difficulty, index + 1]));
 const byLevel = difficulties;
 
-export function selectQuestion(progress, sessionIds = [], options = {}) {
-  let candidates = questionBank.filter((question) => !sessionIds.includes(question.id));
+export function createAdaptiveState(topic = null) {
+  return {
+    topic,
+    currentDifficulty: "Medium",
+    consecutiveCorrect: 0,
+    answeredQuestionIds: [],
+    currentQuestion: null,
+    correctCount: 0,
+    incorrectCount: 0,
+    adaptationHistory: [],
+    history: [],
+  };
+}
+
+export function selectQuestion(state, sessionIds = [], options = {}) {
+  const topic = options.topic ?? state.topic ?? null;
+  const answeredIds = new Set([...(state.answeredQuestionIds ?? []), ...sessionIds]);
+  let candidates = questionBank.filter((question) => !answeredIds.has(question.id));
+  if (topic) candidates = candidates.filter((question) => question.topic === topic);
   if (options.concept) {
     const focused = candidates.filter((question) => question.concept === options.concept);
     if (focused.length) candidates = focused;
   }
-  if (options.topic) {
-    const topicCandidates = candidates.filter((question) => question.topic === options.topic);
-    if (topicCandidates.length) candidates = topicCandidates;
-  }
-  const atLevel = candidates.filter((question) => question.difficulty === progress.difficulty);
+
+  const currentDifficulty = state.currentDifficulty ?? state.difficulty ?? "Medium";
+  const atLevel = candidates.filter((question) => question.difficulty === currentDifficulty);
   if (atLevel.length) candidates = atLevel;
-  else {
-    candidates.sort((a, b) => Math.abs(level[a.difficulty] - level[progress.difficulty]) - Math.abs(level[b.difficulty] - level[progress.difficulty]));
-    const nearest = candidates[0]?.difficulty;
-    candidates = candidates.filter((question) => question.difficulty === nearest);
+  else if (candidates.length) {
+    const closestDistance = Math.min(...candidates.map((question) => Math.abs(level[question.difficulty] - level[currentDifficulty])));
+    candidates = candidates.filter((question) => Math.abs(level[question.difficulty] - level[currentDifficulty]) === closestDistance);
   }
   if (!candidates.length) return null;
-  const position = progress.history.length % candidates.length;
+  const position = (state.answeredQuestionIds?.length ?? sessionIds.length) % candidates.length;
   return candidates[position];
 }
 
-export function evaluateAnswer(progress, question, selectedAnswer, { record = true } = {}) {
+export function evaluateAnswer(state, question, selectedAnswer, { record = true } = {}) {
   const correct = selectedAnswer === question.correctAnswer;
-  const previousDifficulty = progress.difficulty;
-  let decision = "Difficulty stayed at the current level.";
+  const previousDifficulty = state.currentDifficulty ?? state.difficulty ?? "Medium";
+  let nextDifficulty = previousDifficulty;
+  let reason = `Difficulty remains at ${previousDifficulty} because one consecutive correct answer is not yet enough to increase difficulty.`;
   if (correct) {
-    progress.consecutiveCorrect += 1;
-    if (progress.consecutiveCorrect >= 2) {
-      const next = byLevel[Math.min(level[progress.difficulty], 2)];
-      progress.consecutiveCorrect = 0;
-      if (next !== progress.difficulty) {
-        progress.difficulty = next;
-        decision = `Difficulty increased from ${previousDifficulty} to ${next} because you answered two consecutive questions correctly.`;
+    state.consecutiveCorrect = (state.consecutiveCorrect ?? 0) + 1;
+    if (state.consecutiveCorrect >= 2) {
+      if (previousDifficulty === "Hard") {
+        reason = "Difficulty remains Hard because you are already at the maximum difficulty level.";
       } else {
-        decision = "Difficulty stayed at Hard because it is already the highest level.";
+        nextDifficulty = byLevel[level[previousDifficulty]];
+        reason = `Difficulty increased from ${previousDifficulty} to ${nextDifficulty} because you answered two consecutive questions correctly.`;
       }
-    } else {
-      decision = "Difficulty stayed at the current level. One more consecutive correct answer will raise the challenge.";
+      state.consecutiveCorrect = 0;
     }
   } else {
-    progress.consecutiveCorrect = 0;
-    const next = byLevel[Math.max(level[progress.difficulty] - 2, 0)];
-    if (next !== progress.difficulty) {
-      progress.difficulty = next;
-      decision = `Difficulty decreased from ${previousDifficulty} to ${next} because your recent answer indicates that this concept needs reinforcement.`;
+    state.consecutiveCorrect = 0;
+    if (previousDifficulty === "Easy") {
+      reason = "Difficulty remains Easy because you are already at the minimum difficulty level.";
     } else {
-      decision = "Difficulty stayed at Easy to reinforce the foundations before increasing the challenge.";
+      nextDifficulty = byLevel[level[previousDifficulty] - 2];
+      reason = `Difficulty decreased from ${previousDifficulty} to ${nextDifficulty} because your latest answer was incorrect.`;
     }
   }
+  state.currentDifficulty = nextDifficulty;
+  if ("difficulty" in state) state.difficulty = nextDifficulty;
 
   const misconception = correct ? null : question.misconceptionMap[selectedAnswer] ?? null;
   const result = {
@@ -65,15 +78,26 @@ export function evaluateAnswer(progress, question, selectedAnswer, { record = tr
     misconceptionId: misconception?.id ?? null,
     timestamp: new Date().toISOString(),
     difficultyBefore: previousDifficulty,
-    difficultyAfter: progress.difficulty,
-    decision,
+    difficultyAfter: nextDifficulty,
+    previousDifficulty,
+    newDifficulty: nextDifficulty,
+    decision: reason,
+    reason,
   };
   if (record) {
-    progress.history.push(result);
-    if (!progress.answeredQuestionIds.includes(question.id)) progress.answeredQuestionIds.push(question.id);
-    const adaptation = { ...result };
-    progress.adaptationHistory.push(adaptation);
-    if (progress.adaptationHistory.length > 30) progress.adaptationHistory.shift();
+    state.history?.push(result);
+    if (!state.answeredQuestionIds) state.answeredQuestionIds = [];
+    if (!state.answeredQuestionIds.includes(question.id)) state.answeredQuestionIds.push(question.id);
+    if (correct) state.correctCount = (state.correctCount ?? 0) + 1;
+    else state.incorrectCount = (state.incorrectCount ?? 0) + 1;
+    if (!state.adaptationHistory) state.adaptationHistory = [];
+    state.adaptationHistory.push({
+      questionId: question.id,
+      previousDifficulty,
+      newDifficulty: nextDifficulty,
+      correct,
+      reason,
+    });
   }
   return { ...result, explanation: question.explanation, misconception };
 }

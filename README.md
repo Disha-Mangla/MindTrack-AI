@@ -28,6 +28,14 @@ The app is static and needs no build or package installation. Chart.js and the t
 5. Open Learner simulation and run the comparison. The strong learner trends toward Hard; the support learner trends toward Easy and can surface a repeated ACID-property misconception.
 6. Refresh to demonstrate persistence. Reset progress to return to the initial state.
 
+## Adaptive engine tests
+
+Run the seven adaptive-state regression scenarios with Node.js:
+
+```sh
+node --experimental-default-type=module ./tests/adaptiveEngine.test.js
+```
+
 ## Project structure
 
 ```text

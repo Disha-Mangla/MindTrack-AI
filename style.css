@@ -2532,3 +2532,121 @@ button:focus-visible, a:focus-visible {
 [data-theme="dark"] .topic-counts strong {
   color: #CBB7FF;
 }
+
+/* Adaptive difficulty feedback & selection notice */
+.adaptation-feedback {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 13px 16px;
+  border: var(--clay-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-card-soft);
+  box-shadow: var(--clay-pill-shadow);
+}
+
+.adaptation-feedback div {
+  display: grid;
+  gap: 4px;
+}
+
+.adaptation-feedback small {
+  color: var(--text-secondary);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
+.adaptation-feedback strong {
+  color: var(--purple-dark);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.adaptation-feedback strong.difficulty-easy {
+  color: var(--success-deep);
+}
+
+.adaptation-feedback strong.difficulty-medium {
+  color: var(--purple-primary);
+}
+
+.adaptation-feedback strong.difficulty-hard {
+  color: var(--warning-deep);
+}
+
+.adaptation-arrow {
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.adaptation-feedback p {
+  margin: 0 0 0 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.selection-notice {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 211, 106, 0.55);
+  border-left: 4px solid var(--warning-deep);
+  border-radius: var(--radius-sm);
+  color: var(--warning-deep);
+  background: rgba(255, 211, 106, 0.16);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.adaptation-entry > div {
+  min-width: 0;
+}
+
+.adaptation-entry p + p {
+  margin-top: 3px;
+  color: var(--purple-primary);
+  font-size: 11px;
+}
+
+[data-theme="dark"] .adaptation-feedback strong {
+  color: #CBB7FF;
+}
+
+[data-theme="dark"] .adaptation-feedback strong.difficulty-easy {
+  color: var(--success);
+}
+
+[data-theme="dark"] .adaptation-feedback strong.difficulty-medium {
+  color: #CBB7FF;
+}
+
+[data-theme="dark"] .adaptation-feedback strong.difficulty-hard {
+  color: var(--warning);
+}
+
+[data-theme="dark"] .selection-notice {
+  color: var(--warning);
+  background: rgba(255, 211, 106, 0.12);
+}
+
+[data-theme="dark"] .adaptation-entry p + p {
+  color: #CBB7FF;
+}
+
+@media (max-width: 520px) {
+  .adaptation-feedback {
+    grid-template-columns: auto auto auto;
+    gap: 8px;
+  }
+
+  .adaptation-feedback p {
+    grid-column: 1 / -1;
+    margin: 2px 0 0;
+  }
+}
