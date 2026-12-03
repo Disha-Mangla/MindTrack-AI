@@ -79,7 +79,7 @@ const emptyAnalytics = getAnalytics(progress);
 assert.equal(emptyAnalytics.topicStats.length, 6);
 for (const stat of emptyAnalytics.topicStats) {
   assert.equal(stat.accuracy, null);
-  assert.equal(stat.classification, "Not enough data");
+  assert.equal(stat.classification, "Insufficient data");
 }
 
 const pyQuestion = questionBank.find((q) => q.topic === "Python Programming");

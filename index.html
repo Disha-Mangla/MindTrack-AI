@@ -174,8 +174,7 @@
               <p id="notificationText">Your learning signals will appear here as you practice.</p>
             </div>
           </div>
-          <div class="profile-top" aria-label="Student profile"><span
-              class="avatar avatar-blue">S</span><span>Student</span><span class="chevron">⌄</span></div>
+            <label class="profile-top learner-switcher" aria-label="Current learner"><span class="avatar avatar-blue" id="learnerAvatar">S</span><select id="learnerSelect" aria-label="Switch learner"><option value="student">Student</option><option value="student-2">Learner 2</option></select></label>
         </div>
       </header>
 
@@ -532,18 +531,25 @@
         <section class="page-view" id="page-analytics" data-view="analytics">
           <div class="page-heading compact-heading">
             <div>
-              <p class="eyebrow">LEARNING ANALYTICS</p>
+              <p class="eyebrow">YOUR LEARNER VIEW</p>
               <h1>See your <span>shape.</span></h1>
-              <p class="heading-subtitle">Real patterns from your answers, organized by topic and concept.</p>
+              <p class="heading-subtitle">Strengths, areas to improve, and a next practice set based on your answers.</p>
             </div>
             <div class="analytics-filter"><span class="filter-dot"></span> All time <span class="chevron">⌄</span></div>
           </div>
+          <section class="learner-overview-grid" aria-label="Learner overview">
+            <article class="learner-overview-metric"><span>Questions attempted</span><strong id="learnerAttempted">0</strong><small id="learnerAttemptedNote">No answers yet</small></article>
+            <article class="learner-overview-metric"><span>Correct answers</span><strong id="learnerCorrect">0</strong><small id="learnerIncorrect">0 incorrect</small></article>
+            <article class="learner-overview-metric"><span>Overall accuracy</span><strong id="learnerAccuracy">—</strong><small>Based on submitted answers</small></article>
+            <article class="learner-overview-metric"><span>Misconceptions</span><strong id="learnerMisconceptions">0</strong><small id="learnerFlagged">0 flagged</small></article>
+            <article class="learner-overview-metric"><span>Current difficulty</span><strong id="learnerDifficulty">Medium</strong><small id="learnerDifficultyNote">0 adaptive changes · 0 topics attempted</small></article>
+          </section>
           <div class="analytics-overview">
             <section class="panel analytics-chart-panel">
               <div class="panel-heading">
                 <div>
                   <p class="eyebrow">TOPIC BREAKDOWN</p>
-                  <h2>Accuracy by subject</h2>
+                  <h2>Accuracy by topic</h2>
                 </div><span class="chart-legend"><i></i> Accuracy</span>
               </div>
               <div class="analytics-chart-wrap"><canvas id="topicChart" aria-label="Accuracy by topic chart"></canvas>
@@ -556,33 +562,54 @@
             <section class="panel concept-panel">
               <div class="panel-heading">
                 <div>
-                  <p class="eyebrow">KNOWLEDGE MAP</p>
-                  <h2>Concept performance</h2>
+                  <p class="eyebrow">YOUR STRENGTHS</p>
+                  <h2>Strong concepts</h2>
                 </div><span class="panel-spark">✳</span>
               </div>
-              <div id="conceptPerformance" class="concept-list">
+              <div id="strongConcepts" class="concept-list">
                 <div class="empty-inline"><span class="empty-icon">⌖</span>
-                  <div><strong>No concepts mapped yet</strong>
-                    <p>Concept-level signals appear after your first answers.</p>
+                  <div><strong>Your strengths will appear here</strong>
+                    <p>Answer a concept at least twice to see a reliable signal.</p>
                   </div>
                 </div>
               </div>
             </section>
           </div>
-          <section class="panel analytics-topics-panel">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">SUBJECT DETAIL</p>
-                <h2>Topic-by-topic</h2>
-              </div>
-            </div>
-            <div id="analyticsTopicRows" class="analytics-topic-rows">
-              <div class="empty-inline"><span class="empty-icon">▥</span>
-                <div><strong>Your learning summary starts here</strong>
-                  <p>Take a practice session to see accuracy and question counts per topic.</p>
-                </div>
-              </div>
-            </div>
+          <div class="learner-chart-grid">
+            <section class="panel learner-chart-panel">
+              <div class="panel-heading"><div><p class="eyebrow">ANSWER OUTCOMES</p><h2>Correct and incorrect</h2></div></div>
+              <div class="learner-chart-wrap"><canvas id="answerOutcomeChart" aria-label="Correct compared with incorrect answers"></canvas><div class="chart-empty" id="answerOutcomeEmpty"><strong>Your first answer starts this chart.</strong><p>No quiz results yet.</p></div></div>
+            </section>
+            <section class="panel learner-chart-panel">
+              <div class="panel-heading"><div><p class="eyebrow">CHALLENGE LEVEL</p><h2>Performance by difficulty</h2></div></div>
+              <div class="learner-chart-wrap"><canvas id="difficultyPerformanceChart" aria-label="Accuracy by difficulty"></canvas><div class="chart-empty" id="difficultyPerformanceEmpty"><strong>No difficulty data yet.</strong><p>Performance appears after quiz answers.</p></div></div>
+            </section>
+            <section class="panel learner-chart-panel timeline-panel" id="timelinePanel" hidden>
+              <div class="panel-heading"><div><p class="eyebrow">OVER TIME</p><h2>Learning progress</h2></div></div>
+              <div class="learner-chart-wrap"><canvas id="learnerTimelineChart" aria-label="Learning accuracy over time"></canvas></div>
+            </section>
+          </div>
+          <section class="panel learner-topics-panel">
+            <div class="panel-heading"><div><p class="eyebrow">ALL SIX TOPICS</p><h2>Topic performance</h2></div></div>
+            <div id="analyticsTopicRows" class="analytics-topic-rows"></div>
+          </section>
+          <div class="learner-detail-grid">
+            <section class="panel learner-concept-panel">
+              <div class="panel-heading"><div><p class="eyebrow">AREAS TO IMPROVE</p><h2>Concepts needing practice</h2></div></div>
+              <div id="weakConcepts" class="concept-list"></div>
+            </section>
+            <section class="panel learner-misconception-panel">
+              <div class="panel-heading"><div><p class="eyebrow">MISCONCEPTIONS DETECTED</p><h2>Your recurring signals</h2></div><a class="text-link" href="#misconceptions" data-page="misconceptions">Open tracker ↗</a></div>
+              <div id="learnerMisconceptionSummary" class="learner-misconception-summary"></div>
+            </section>
+          </div>
+          <section class="panel insufficient-concepts-panel">
+            <div class="panel-heading"><div><p class="eyebrow">BUILDING A CLEARER PICTURE</p><h2>Concepts with insufficient attempts</h2></div><span class="tracker-total-occurrences" id="insufficientConceptCount">0 concepts</span></div>
+            <div id="insufficientConcepts" class="insufficient-concepts-list"></div>
+          </section>
+          <section class="panel personalized-practice-panel">
+            <div class="panel-heading"><div><p class="eyebrow">RECOMMENDED NEXT PRACTICE</p><h2>A focused next step</h2></div></div>
+            <div id="practiceRecommendations" class="practice-recommendations"></div>
           </section>
         </section>
 

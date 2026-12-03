@@ -1,15 +1,50 @@
 const STORAGE_KEY = "mindtrack-ai-progress-v1";
 
-export function createInitialProgress() {
+function createLearnerData() {
   return {
-    learnerId: "student",
     history: [],
     answeredQuestionIds: [],
     difficulty: "Medium",
     consecutiveCorrect: 0,
-    misconceptions: {},
-    misconceptionsByLearner: { student: { records: {}, processedEvents: {} } },
     adaptationHistory: [],
+  };
+}
+
+function captureActiveLearner(progress) {
+  progress.learnerDataById ??= {};
+  progress.learnerDataById[progress.learnerId] = {
+    history: progress.history,
+    answeredQuestionIds: progress.answeredQuestionIds,
+    difficulty: progress.difficulty,
+    consecutiveCorrect: progress.consecutiveCorrect,
+    adaptationHistory: progress.adaptationHistory,
+  };
+}
+
+function activateLearner(progress, learnerId) {
+  progress.learnerId = learnerId;
+  progress.learnerDataById[learnerId] ??= createLearnerData();
+  const learner = progress.learnerDataById[learnerId];
+  progress.history = learner.history;
+  progress.answeredQuestionIds = learner.answeredQuestionIds;
+  progress.difficulty = learner.difficulty;
+  progress.consecutiveCorrect = learner.consecutiveCorrect;
+  progress.adaptationHistory = learner.adaptationHistory;
+  progress.misconceptionsByLearner[learnerId] ??= { records: {}, processedEvents: {} };
+  progress.misconceptions = progress.misconceptionsByLearner[learnerId].records;
+}
+
+export function createInitialProgress() {
+  const student = createLearnerData();
+  return {
+    learnerId: "student",
+    learnerDataById: { student, "student-2": createLearnerData() },
+    ...student,
+    misconceptions: {},
+    misconceptionsByLearner: {
+      student: { records: {}, processedEvents: {} },
+      "student-2": { records: {}, processedEvents: {} },
+    },
     updatedAt: null,
   };
 }
@@ -26,6 +61,7 @@ export function loadProgress() {
       misconceptions: saved.misconceptions && typeof saved.misconceptions === "object" ? saved.misconceptions : {},
       adaptationHistory: Array.isArray(saved.adaptationHistory) ? saved.adaptationHistory : [],
       learnerId: typeof saved.learnerId === "string" ? saved.learnerId : "student",
+      learnerDataById: saved.learnerDataById && typeof saved.learnerDataById === "object" ? saved.learnerDataById : {},
     };
     progress.misconceptionsByLearner = saved.misconceptionsByLearner && typeof saved.misconceptionsByLearner === "object"
       ? saved.misconceptionsByLearner
@@ -58,10 +94,26 @@ export function loadProgress() {
         processedEvents: {},
       };
     }
-    const activeStore = progress.misconceptionsByLearner[progress.learnerId];
-    activeStore.records ??= {};
-    activeStore.processedEvents ??= {};
-    progress.misconceptions = activeStore.records;
+    for (const [learnerId, learner] of Object.entries(progress.learnerDataById)) {
+      learner.history = Array.isArray(learner.history) ? learner.history : [];
+      learner.answeredQuestionIds = Array.isArray(learner.answeredQuestionIds) ? learner.answeredQuestionIds : [];
+      learner.adaptationHistory = Array.isArray(learner.adaptationHistory) ? learner.adaptationHistory : [];
+      learner.difficulty ??= "Medium";
+      learner.consecutiveCorrect ??= 0;
+      progress.misconceptionsByLearner[learnerId] ??= { records: {}, processedEvents: {} };
+    }
+    if (!progress.learnerDataById[progress.learnerId]) {
+      progress.learnerDataById[progress.learnerId] = {
+        history: progress.history,
+        answeredQuestionIds: progress.answeredQuestionIds,
+        difficulty: progress.difficulty,
+        consecutiveCorrect: progress.consecutiveCorrect,
+        adaptationHistory: progress.adaptationHistory,
+      };
+    }
+    progress.learnerDataById["student-2"] ??= createLearnerData();
+    progress.misconceptionsByLearner["student-2"] ??= { records: {}, processedEvents: {} };
+    activateLearner(progress, progress.learnerId);
     return progress;
   } catch {
     return createInitialProgress();
@@ -70,11 +122,24 @@ export function loadProgress() {
 
 export function saveProgress(progress) {
   progress.updatedAt = new Date().toISOString();
+  captureActiveLearner(progress);
   const learnerId = progress.learnerId ?? "student";
   progress.misconceptionsByLearner ??= {};
   progress.misconceptionsByLearner[learnerId] ??= { records: progress.misconceptions ?? {}, processedEvents: {} };
   progress.misconceptionsByLearner[learnerId].records = progress.misconceptions ?? progress.misconceptionsByLearner[learnerId].records;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+}
+
+export function switchLearner(progress, learnerId) {
+  if (!learnerId || learnerId === progress.learnerId) return progress;
+  saveProgress(progress);
+  progress.learnerDataById ??= {};
+  progress.misconceptionsByLearner ??= {};
+  progress.learnerDataById[learnerId] ??= createLearnerData();
+  progress.misconceptionsByLearner[learnerId] ??= { records: {}, processedEvents: {} };
+  activateLearner(progress, learnerId);
+  saveProgress(progress);
+  return progress;
 }
 
 export function resetProgress() {

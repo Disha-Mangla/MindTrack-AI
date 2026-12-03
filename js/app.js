@@ -1,10 +1,10 @@
-import { questionBank, topics, questionCounts, topicDetails, topicDifficultyCounts } from "./questions.js";
+import { questionBank, topics, difficulties, questionCounts, topicDetails, topicDifficultyCounts } from "./questions.js";
 import { createAdaptiveState, evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
 import { misconceptionDashboard, misconceptionPractice, recordMisconception } from "./misconceptionTracker.js";
 import { getAnalytics } from "./analytics.js";
 import { buildConsistencyData } from "./consistency.js";
 import { runComparison } from "./simulation.js";
-import { loadProgress, saveProgress, resetProgress } from "./storage.js";
+import { loadProgress, saveProgress, resetProgress, switchLearner } from "./storage.js";
 
 const pageNames = {
   dashboard: "Dashboard",
@@ -46,7 +46,7 @@ function initTheme() {
   applyTheme(saved);
 }
 
-function createSession(topic = null, focus = null) {
+function createSession(topic = null, focus = null, questionIds = null) {
   return {
     ...createAdaptiveState(topic),
     sessionId: globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -56,6 +56,7 @@ function createSession(topic = null, focus = null) {
     result: null,
     streak: 0,
     focus,
+    questionPoolIds: Array.isArray(questionIds) ? [...questionIds] : null,
     selectionNotice: "",
   };
 }
@@ -115,25 +116,27 @@ function renderDashboard(analytics) {
   document.querySelector("#notificationText").textContent = analytics.flaggedCount ? "A repeated misconception is ready for focused practice in the tracker." : analytics.misconceptions.length ? "An incorrect answer is being tracked. A pattern is flagged only after it repeats." : "Your learning signals will appear here as you practice.";
   const topicMetaByName = Object.fromEntries(topicDetails.map((item) => [item.name, item]));
   document.querySelector("#topicProgress").innerHTML = analytics.topicStats.map((stat) => {
-    const accuracy = stat.accuracy === null ? 0 : stat.accuracy;
+    const accuracy = stat.accuracy ?? 0;
     const shownAccuracy = stat.accuracy === null ? "—" : `${Math.round(stat.accuracy)}%`;
     const statusClass = stat.classification === "Strong" ? "status-strong" : stat.classification === "Needs improvement" ? "status-needs" : "";
     const meta = topicMetaByName[stat.topic] ?? { badgeClass: "topic-badge-js", icon: "◈" };
-    return `<div class="topic-row"><div class="topic-head-cell"><span class="topic-icon-badge ${meta.badgeClass}" aria-hidden="true">${meta.icon}</span><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} ${stat.attempted === 1 ? "question" : "questions"}</small></div></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${shownAccuracy}<span class="topic-status ${statusClass}">${stat.attempted < 3 ? "Not enough data" : stat.classification}</span></div></div>`;
+    return `<div class="topic-row"><div class="topic-head-cell"><span class="topic-icon-badge ${meta.badgeClass}" aria-hidden="true">${meta.icon}</span><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} ${stat.attempted === 1 ? "question" : "questions"} · ${stat.incorrect} incorrect</small></div></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${shownAccuracy}<span class="topic-status ${statusClass}">${stat.classification}</span></div></div>`;
   }).join("");
-  document.querySelector("#strongestTopic").textContent = analytics.strongestTopic ? analytics.strongestTopic.topic : "Not enough data";
-  document.querySelector("#weakestTopic").textContent = analytics.weakestTopic ? analytics.weakestTopic.topic : "Not enough data";
-  document.querySelector("#insightSummary").textContent = analytics.strongestTopic
+  document.querySelector("#strongestTopic").textContent = analytics.strongConcepts[0]?.concept ?? (analytics.strongestTopic ? analytics.strongestTopic.topic : "Insufficient data");
+  document.querySelector("#weakestTopic").textContent = analytics.weakConcepts[0]?.concept ?? (analytics.weakestTopic ? analytics.weakestTopic.topic : "Insufficient data");
+  document.querySelector("#insightSummary").textContent = analytics.totalAttempted === 0
+    ? "Your strengths and areas to improve will appear after your first answers."
+    : analytics.strongestTopic
     ? `${analytics.strongestTopic.topic} is ${Math.round(analytics.strongestTopic.accuracy)}% accurate across ${analytics.strongestTopic.attempted} answers.`
-    : "Three answers in a topic unlock its first performance signal.";
-  if (analytics.recommendation) {
+    : "Keep practicing to build a reliable topic-level signal.";
+  if (analytics.recommendation?.available) {
     document.querySelector("#recommendationTitle").textContent = analytics.recommendation.title;
     document.querySelector("#recommendationText").textContent = analytics.recommendation.text;
-    document.querySelector("#recommendationPractice").innerHTML = `Practice ${analytics.recommendation.concept} <span>→</span>`;
+    document.querySelector("#recommendationPractice").innerHTML = `Practice ${analytics.recommendation.recommendedQuestionCount} questions <span>→</span>`;
   } else {
-    document.querySelector("#recommendationTitle").textContent = "Start with a little curiosity.";
-    document.querySelector("#recommendationText").textContent = "A short practice session helps MindTrack find the concepts that deserve your attention.";
-    document.querySelector("#recommendationPractice").innerHTML = "Explore a practice set <span>→</span>";
+    document.querySelector("#recommendationTitle").textContent = analytics.totalAttempted ? "You’re up to date." : "Your learner view starts here.";
+    document.querySelector("#recommendationText").textContent = analytics.totalAttempted ? analytics.recommendation?.unavailableReason ?? "No targeted new questions remain for your current focus." : "Answer questions to discover real strengths, areas to improve, and a personalized next practice set.";
+    document.querySelector("#recommendationPractice").innerHTML = analytics.totalAttempted ? "Review learner view <span>→</span>" : "Start a quiz <span>→</span>";
   }
   renderActivityChart();
   renderConsistency();
@@ -217,8 +220,8 @@ function renderActivityChart() {
 }
 
 function renderAnalytics(analytics) {
-  toggleEmpty("topicChartEmpty", analytics.total === 0);
-  if (analytics.total) {
+  toggleEmpty("topicChartEmpty", analytics.totalAttempted === 0);
+  if (analytics.totalAttempted) {
     const topicMetaByName = Object.fromEntries(topicDetails.map((item) => [item.name, item]));
     const defaults = chartOptions();
     makeChart("topics", "topicChart", {
@@ -238,15 +241,120 @@ function renderAnalytics(analytics) {
     charts.topics?.destroy();
     delete charts.topics;
   }
-  document.querySelector("#conceptPerformance").innerHTML = analytics.conceptStats.length
-    ? analytics.conceptStats.slice(0, 7).map((concept) => `<div class="concept-row"><div><strong>${concept.concept}</strong><small>${concept.topic} · ${concept.attempted} ${concept.attempted === 1 ? "answer" : "answers"}</small></div><span class="concept-score">${Math.round(concept.accuracy)}%</span></div>`).join("")
-    : `<div class="empty-inline"><span class="empty-icon">⌖</span><div><strong>No concepts mapped yet</strong><p>Concept-level signals appear after your first answers.</p></div></div>`;
+  document.querySelector("#strongConcepts").innerHTML = analytics.strongConcepts.length
+    ? analytics.strongConcepts.slice(0, 6).map((concept) => `<div class="concept-row"><div><strong>${concept.concept}</strong><small>${concept.topic} · ${concept.attempted} attempts</small></div><span class="concept-score">${Math.round(concept.accuracy)}%</span></div>`).join("")
+    : `<div class="empty-inline"><span class="empty-icon">↗</span><div><strong>No confirmed strengths yet</strong><p>Concepts need at least ${2} attempts before a strength label is assigned.</p></div></div>`;
+  document.querySelector("#weakConcepts").innerHTML = analytics.weakConcepts.length
+    ? analytics.weakConcepts.slice(0, 8).map((concept) => `<div class="concept-row"><div><strong>${concept.concept}</strong><small>${concept.topic} · ${concept.attempted} attempts · ${concept.correct} correct</small></div><span class="concept-score concept-weak-score">${Math.round(concept.accuracy)}%</span></div>`).join("")
+    : `<div class="empty-inline"><span class="empty-icon">⌖</span><div><strong>No concepts currently need improvement</strong><p>Repeated answers build a more reliable picture of areas to work on.</p></div></div>`;
+  const insufficientConcepts = analytics.allConceptStats.filter((concept) => concept.classification === "Insufficient data");
+  document.querySelector("#insufficientConceptCount").textContent = `${insufficientConcepts.length} concepts`;
+  document.querySelector("#insufficientConcepts").innerHTML = insufficientConcepts.length
+    ? `<p class="insufficient-explainer">These concepts have fewer than two attempts, so they are not labeled strong or weak.</p><div class="insufficient-concept-chips">${insufficientConcepts.slice(0, 24).map((concept) => `<span>${concept.concept}<small>${concept.topic}</small></span>`).join("")}${insufficientConcepts.length > 24 ? `<span class="more-concepts">+${insufficientConcepts.length - 24} more</span>` : ""}</div>`
+    : `<div class="empty-inline"><span class="empty-icon">✓</span><div><strong>All bank concepts have enough attempts</strong><p>Every concept now has at least two recorded answers.</p></div></div>`;
   document.querySelector("#analyticsTopicRows").innerHTML = analytics.topicStats.map((stat) => {
-    const accuracy = stat.accuracy === null ? 0 : stat.accuracy;
-    const label = stat.attempted < 3 ? "Not enough data" : stat.classification;
+    const accuracy = stat.accuracy ?? 0;
+    const label = stat.classification;
     const statusClass = stat.classification === "Strong" ? "status-strong" : stat.classification === "Needs improvement" ? "status-needs" : "";
-    return `<div class="analytics-topic-row"><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} attempted · ${stat.correct} correct</small></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${stat.accuracy === null ? "—" : `${Math.round(stat.accuracy)}%`}<span class="topic-status ${statusClass}">${label}</span></div></div>`;
+    const difficultyBreakdown = difficulties.map((difficulty) => {
+      const item = stat.byDifficulty[difficulty];
+      return `<span class="difficulty-result"><i class="difficulty-dot dot-${difficulty.toLowerCase()}"></i>${difficulty} ${item.attempted ? `${item.correct}/${item.attempted}` : "—"}</span>`;
+    }).join("");
+    return `<div class="learner-topic-row"><div class="analytics-topic-row"><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} attempted · ${stat.correct} correct · ${stat.incorrect} incorrect</small></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${stat.accuracy === null ? "—" : `${Math.round(stat.accuracy)}%`}<span class="topic-status ${statusClass}">${label}</span></div></div><div class="topic-difficulty-results">${difficultyBreakdown}</div></div>`;
   }).join("");
+  renderLearnerMetrics(analytics);
+  renderLearnerCharts(analytics);
+  renderMisconceptionSummary(analytics);
+  renderPracticeRecommendations(analytics);
+}
+
+function renderLearnerMetrics(analytics) {
+  document.querySelector("#learnerAttempted").textContent = analytics.totalAttempted;
+  document.querySelector("#learnerAttemptedNote").textContent = analytics.totalAttempted ? "Recorded answers" : "No answers yet";
+  document.querySelector("#learnerCorrect").textContent = analytics.correct;
+  document.querySelector("#learnerIncorrect").textContent = `${analytics.incorrect} incorrect`;
+  document.querySelector("#learnerAccuracy").textContent = analytics.accuracy === null ? "—" : `${Math.round(analytics.accuracy)}%`;
+  document.querySelector("#learnerMisconceptions").textContent = analytics.totalMisconceptions;
+  document.querySelector("#learnerFlagged").textContent = `${analytics.flaggedMisconceptions} flagged`;
+  document.querySelector("#learnerDifficulty").textContent = analytics.currentDifficulty;
+  document.querySelector("#learnerDifficultyNote").textContent = `${analytics.difficultyChanges} adaptive changes · ${analytics.topicsAttempted} of ${analytics.topicStats.length} topics attempted`;
+  document.querySelector("#timelinePanel").hidden = !analytics.hasMeaningfulTimeline;
+}
+
+function renderLearnerCharts(analytics) {
+  const outcomesEmpty = analytics.totalAttempted === 0;
+  toggleEmpty("answerOutcomeEmpty", outcomesEmpty);
+  if (outcomesEmpty) {
+    charts.outcomes?.destroy();
+    delete charts.outcomes;
+  } else {
+    makeChart("outcomes", "answerOutcomeChart", {
+      type: "doughnut",
+      data: { labels: ["Correct", "Incorrect"], datasets: [{ data: [analytics.correct, analytics.incorrect], backgroundColor: ["#75D6A1", "#FF929F"], borderColor: isDarkTheme() ? "#1B1736" : "#FAF8FF", borderWidth: 3, hoverOffset: 5 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "68%", plugins: { legend: { position: "bottom", labels: { color: isDarkTheme() ? "#F3F0FF" : "#211747", usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 18, font: { family: "DM Sans", size: 10 } } }, tooltip: chartOptions().plugins.tooltip } },
+    });
+  }
+
+  const difficultyAttempts = difficulties.reduce((sum, difficulty) => sum + analytics.difficultyStats[difficulty].attempted, 0);
+  toggleEmpty("difficultyPerformanceEmpty", difficultyAttempts === 0);
+  if (!difficultyAttempts) {
+    charts.difficulty?.destroy();
+    delete charts.difficulty;
+  } else {
+    const defaults = chartOptions();
+    makeChart("difficulty", "difficultyPerformanceChart", {
+      type: "bar",
+      data: { labels: difficulties, datasets: [
+        { label: "Correct", data: difficulties.map((difficulty) => analytics.difficultyStats[difficulty].correct), backgroundColor: "rgba(117,214,161,.82)", borderRadius: 5 },
+        { label: "Incorrect", data: difficulties.map((difficulty) => analytics.difficultyStats[difficulty].incorrect), backgroundColor: "rgba(255,146,159,.78)", borderRadius: 5 },
+      ] },
+      options: { ...defaults, scales: { ...defaults.scales, x: { ...defaults.scales.x, stacked: true }, y: { ...defaults.scales.y, stacked: true, min: 0, max: undefined, ticks: { ...defaults.scales.y.ticks, callback: (value) => value } } }, plugins: { ...defaults.plugins, legend: { display: true, position: "bottom", labels: { color: isDarkTheme() ? "#F3F0FF" : "#211747", usePointStyle: true, boxWidth: 8, boxHeight: 8, font: { family: "DM Sans", size: 10 } } } } },
+    });
+  }
+
+  if (analytics.hasMeaningfulTimeline) {
+    const defaults = chartOptions();
+    makeChart("timeline", "learnerTimelineChart", {
+      type: "line",
+      data: { labels: analytics.dailyPerformance.map((day) => day.date), datasets: [{ label: "Daily accuracy", data: analytics.dailyPerformance.map((day) => Math.round(day.accuracy)), borderColor: "#70A5FF", backgroundColor: "rgba(112,165,255,.14)", fill: true, tension: .3, pointRadius: 4, borderWidth: 2.5 }] },
+      options: { ...defaults, scales: { ...defaults.scales, y: { ...defaults.scales.y, min: 0, max: 100 } } },
+    });
+  } else {
+    charts.timeline?.destroy();
+    delete charts.timeline;
+  }
+}
+
+function renderMisconceptionSummary(analytics) {
+  const container = document.querySelector("#learnerMisconceptionSummary");
+  if (!analytics.misconceptions.length) {
+    container.innerHTML = `<div class="empty-inline"><span class="empty-icon">◎</span><div><strong>No misconceptions detected</strong><p>Incorrect options with mapped concepts appear here and are flagged when repeated.</p></div></div>`;
+    return;
+  }
+  const top = analytics.mostFrequentMisconception;
+  container.innerHTML = `<div class="misconception-summary-counts"><span>${analytics.totalMisconceptions} unique</span><span>${analytics.flaggedMisconceptions} flagged</span></div>${top ? `<article class="frequent-misconception"><span class="misconception-status ${top.isFlagged ? "is-flagged" : ""}">${top.isFlagged ? "Flagged" : "Watch"}</span><strong>${top.misconceptionName}</strong><p>${top.descriptionVariants?.[0] ?? top.description}</p><small>${top.topic} · ${top.concept} · ${top.occurrenceCount} occurrences</small><small class="misconception-corrective">Suggested corrective practice: ${analytics.misconceptions.find((item) => item.misconceptionId === top.misconceptionId)?.practice ?? "Review the related topic."}</small></article>` : ""}<a class="text-link" href="#misconceptions" data-page="misconceptions">Review all misconception patterns ↗</a>`;
+}
+
+function renderPracticeRecommendations(analytics) {
+  const container = document.querySelector("#practiceRecommendations");
+  if (!analytics.totalAttempted) {
+    container.innerHTML = `<div class="learner-empty-state"><span class="empty-icon">✳</span><strong>Your next practice set will be personalized.</strong><p>Answer a few questions to reveal concepts and topics worth revisiting.</p><button class="button button-primary" data-go="quiz">Start a quiz <span>→</span></button></div>`;
+    return;
+  }
+  if (!analytics.recommendations.length) {
+    container.innerHTML = `<div class="empty-inline"><span class="empty-icon">✓</span><div><strong>No targeted practice needed right now</strong><p>Your completed answers do not show weak or developing topics yet.</p></div></div>`;
+    return;
+  }
+  container.innerHTML = analytics.recommendations.slice(0, 5).map((recommendation) => `<article class="practice-recommendation ${recommendation.priority === 1 ? "priority-flagged" : ""}"><div class="practice-recommendation-main"><div class="practice-recommendation-heading"><strong>${recommendation.concept ?? recommendation.topic}</strong><span class="priority-tag">${recommendation.priority === 1 ? "Repeated misconception" : recommendation.source.replaceAll("-", " ")}</span></div><p>${recommendation.reason}</p><small>${recommendation.topic}${recommendation.concept ? ` · ${recommendation.concept}` : ""} · Start at ${recommendation.startDifficulty} · ${recommendation.recommendedQuestionCount} questions</small>${recommendation.available ? `<small class="recommended-ids">Questions: ${recommendation.questionIds.join(", ")}</small>` : `<small class="unavailable-practice">${recommendation.unavailableReason}</small>`}</div>${recommendation.available ? `<button type="button" class="button button-quiet start-recommendation" data-recommendation-id="${recommendation.id}">Start set <span>→</span></button>` : ""}</article>`).join("");
+}
+
+function renderLearnerSwitcher() {
+  const select = document.querySelector("#learnerSelect");
+  if (select) select.value = progress.learnerId;
+  const avatar = document.querySelector("#learnerAvatar");
+  const learnerName = progress.learnerId === "student-2" ? "Learner 2" : "Student";
+  if (avatar) avatar.textContent = progress.learnerId === "student-2" ? "2" : "S";
+  document.querySelectorAll(".profile-copy strong").forEach((label) => { label.textContent = learnerName; });
 }
 
 function renderMisconceptions(analytics) {
@@ -298,7 +406,7 @@ function renderMisconceptions(analytics) {
 
 function renderSessionStats() {
   const answered = session.answeredQuestionIds.length;
-  const total = session.topic ? questionCounts[session.topic] : questionBank.length;
+  const total = session.questionPoolIds?.length ?? (session.topic ? questionCounts[session.topic] : questionBank.length);
   document.querySelector("#sessionCounter").textContent = `${answered} / ${total} answered`;
   document.querySelector("#sessionCorrect").textContent = session.correctCount;
   document.querySelector("#sessionAccuracy").textContent = answered ? `${Math.round(session.correctCount / answered * 100)}%` : "—";
@@ -371,7 +479,8 @@ function renderQuiz() {
   if (session.complete) {
     const answered = session.answeredQuestionIds.length;
     const accuracy = answered ? Math.round(session.correctCount / answered * 100) : 0;
-    card.innerHTML = `<div class="next-session"><span class="empty-icon">✳</span><p class="eyebrow">SESSION COMPLETE</p><h2>${session.correctCount} of ${answered} correct.</h2><p>${session.incorrectCount} incorrect · ${accuracy}% accuracy. Final difficulty: ${session.currentDifficulty}.</p><p>All available questions for ${session.topic ?? "All topics"} have been answered.</p>${renderTopicChooser()}<button class="button button-primary" id="startQuiz"><span class="button-spark">↻</span> Start another practice set</button></div>`;
+    const completionScope = session.questionPoolIds ? "Your recommended practice set is complete." : `All available questions for ${session.topic ?? "All topics"} have been answered.`;
+    card.innerHTML = `<div class="next-session"><span class="empty-icon">✳</span><p class="eyebrow">SESSION COMPLETE</p><h2>${session.correctCount} of ${answered} correct.</h2><p>${session.incorrectCount} incorrect · ${accuracy}% accuracy. Final difficulty: ${session.currentDifficulty}.</p><p>${completionScope}</p>${renderTopicChooser()}<button class="button button-primary" id="startQuiz"><span class="button-spark">↻</span> Start another practice set</button></div>`;
     return;
   }
   if (!session.active || !session.currentQuestion) {
@@ -381,7 +490,7 @@ function renderQuiz() {
   }
   const question = session.currentQuestion;
   const answered = Boolean(session.result);
-  const total = session.topic ? questionCounts[session.topic] : questionBank.length;
+  const total = session.questionPoolIds?.length ?? (session.topic ? questionCounts[session.topic] : questionBank.length);
   const questionNumber = session.answeredQuestionIds.length + 1;
   const optionLetters = ["A", "B", "C", "D"];
   const optionMarkup = question.options.map((option, index) => {
@@ -399,7 +508,7 @@ function renderQuiz() {
 }
 
 function chooseQuestion() {
-  const question = selectQuestion(session, [], { topic: session.topic, concept: session.focus?.concept });
+  const question = selectQuestion(session, [], { topic: session.topic, concept: session.focus?.concept, questionIds: session.questionPoolIds ?? undefined });
   if (!question) {
     session.complete = true;
     session.active = false;
@@ -414,11 +523,13 @@ function chooseQuestion() {
   session.result = null;
 }
 
-function startSession(focus = null) {
+function startSession(focus = null, questionIds = null) {
   const recommendation = getAnalytics(progress).recommendation;
   const sessionFocus = focus ?? (selectedTopic === "All topics" && recommendation ? { topic: recommendation.topic, concept: recommendation.concept } : null);
   const topic = sessionFocus?.topic ?? (selectedTopic === "All topics" ? null : selectedTopic);
-  session = createSession(topic, sessionFocus);
+  session = createSession(topic, sessionFocus, questionIds);
+  const requestedDifficulty = focus?.startDifficulty;
+  if (difficulties.includes(requestedDifficulty)) session.currentDifficulty = requestedDifficulty;
   session.active = true;
   chooseQuestion();
   progress.difficulty = session.currentDifficulty;
@@ -430,9 +541,10 @@ function startSession(focus = null) {
 function submitAnswer() {
   if (!session.currentQuestion || session.selectedAnswer === null || session.result) return;
   session.result = evaluateAnswer(session, session.currentQuestion, session.selectedAnswer);
+  session.result.answerId = `${session.sessionId}:${session.currentQuestion.id}`;
   const tracking = recordMisconception(progress, session.currentQuestion, session.selectedAnswer, session.result, {
     learnerId: progress.learnerId,
-    eventId: `${session.sessionId}:${session.currentQuestion.id}`,
+    eventId: session.result.answerId,
   });
   session.result.misconceptionTracking = tracking;
   if (tracking.record) {
@@ -506,11 +618,19 @@ function renderSimulation() {
 
 function renderAll() {
   const analytics = getAnalytics(progress);
+  document.querySelector("#metricAttempts").textContent = analytics.totalAttempted;
+  document.querySelector("#metricAccuracy").innerHTML = analytics.accuracy === null ? "—<small>%</small>" : `${Math.round(analytics.accuracy)}<small>%</small>`;
+  document.querySelector("#accuracyContext").textContent = analytics.totalAttempted ? `${analytics.correct} correct · ${analytics.incorrect} incorrect` : "No answers yet";
+  document.querySelector("#metricMisconceptions").textContent = analytics.totalMisconceptions;
+  document.querySelector("#flaggedContext").textContent = `${analytics.flaggedMisconceptions} repeated`;
+  document.querySelector("#metricLevel").textContent = analytics.currentDifficulty;
+  document.querySelector("#learningStatus").textContent = analytics.totalAttempted ? `${analytics.totalAttempted} answers · ${analytics.currentDifficulty}` : "Ready to learn";
   renderDashboard(analytics);
   renderAnalytics(analytics);
   renderMisconceptions(analytics);
   renderQuiz();
   if (simulationResults) renderSimulation();
+  renderLearnerSwitcher();
   document.querySelector("#quizNavCount").textContent = questionBank.length;
   document.querySelector("#quizNavCount").setAttribute("aria-label", `${questionBank.length} questions available`);
 }
@@ -563,7 +683,28 @@ document.querySelector("#quizCard").addEventListener("change", (event) => {
 });
 document.querySelector("#recommendationPractice").addEventListener("click", () => {
   const recommendation = getAnalytics(progress).recommendation;
-  startSession(recommendation ? { topic: recommendation.topic, concept: recommendation.concept } : null);
+  if (!recommendation) {
+    navigateTo("quiz");
+    return;
+  }
+  if (!recommendation.available) {
+    navigateTo("analytics");
+    return;
+  }
+  startSession({ topic: recommendation.topic, concept: recommendation.concept, startDifficulty: recommendation.startDifficulty }, recommendation.questionIds);
+});
+document.querySelector("#learnerSelect").addEventListener("change", (event) => {
+  progress = switchLearner(progress, event.target.value);
+  session = createSession();
+  renderAll();
+});
+document.querySelector("#practiceRecommendations").addEventListener("click", (event) => {
+  const button = event.target.closest(".start-recommendation");
+  if (!button) return;
+  const recommendation = getAnalytics(progress).recommendations.find((item) => item.id === button.dataset.recommendationId);
+  if (recommendation?.available) {
+    startSession({ topic: recommendation.topic, concept: recommendation.concept, startDifficulty: recommendation.startDifficulty }, recommendation.questionIds);
+  }
 });
 document.querySelector("#misconceptionList").addEventListener("click", (event) => {
   const target = event.target.closest(".practice-trigger");

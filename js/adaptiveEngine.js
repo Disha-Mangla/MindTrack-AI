@@ -21,6 +21,10 @@ export function selectQuestion(state, sessionIds = [], options = {}) {
   const topic = options.topic ?? state.topic ?? null;
   const answeredIds = new Set([...(state.answeredQuestionIds ?? []), ...sessionIds]);
   let candidates = questionBank.filter((question) => !answeredIds.has(question.id));
+  if (Array.isArray(options.questionIds)) {
+    const allowedIds = new Set(options.questionIds);
+    candidates = candidates.filter((question) => allowedIds.has(question.id));
+  }
   if (topic) candidates = candidates.filter((question) => question.topic === topic);
   if (options.concept) {
     const focused = candidates.filter((question) => question.concept === options.concept);
