@@ -279,92 +279,160 @@
           </div>
 
           <div class="dashboard-grid">
-            <section class="panel topic-panel">
-              <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">YOUR SUBJECTS</p>
-                  <h2>Topic progress</h2>
-                </div><a class="text-link" href="#analytics">View analytics <span>↗</span></a>
-              </div>
-              <div class="topic-list" id="topicProgress">
-                <div class="empty-inline"><span class="empty-icon">◌</span>
-                  <div><strong>Your progress will show up here</strong>
-                    <p>Answer a few questions to see how each topic is taking shape.</p>
+            <div class="dashboard-column">
+              <section class="panel topic-panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">YOUR SUBJECTS</p>
+                    <h2>Topic progress</h2>
+                  </div><a class="text-link" href="#analytics">View analytics <span>↗</span></a>
+                </div>
+                <div class="topic-list" id="topicProgress">
+                  <div class="empty-inline"><span class="empty-icon">◌</span>
+                    <div><strong>Your progress will show up here</strong>
+                      <p>Answer a few questions to see how each topic is taking shape.</p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </section>
-            <section class="panel activity-panel">
-              <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">RECENT SESSIONS</p>
-                  <h2>Learning activity</h2>
-                </div><span class="live-label"><i></i> LIVE</span>
-              </div>
-              <div class="activity-chart-wrap">
-                <canvas id="activityChart" aria-label="Recent quiz accuracy chart"></canvas>
-                <div class="chart-empty" id="activityEmpty">
-                  <span class="chart-empty-mark" aria-hidden="true">
-                    <svg viewBox="0 0 64 48" fill="none">
-                      <rect x="8" y="8" width="48" height="34" rx="11" fill="#A688FA" />
-                      <path
-                        d="M27 18.5c0-1.2 1.3-2 2.4-1.3l10.2 6.5c1 .6 1 2 0 2.6l-10.2 6.5c-1.1.7-2.4-.1-2.4-1.3v-13Z"
-                        fill="#FAF8FF" />
-                      <path d="M52 10l5-4M55 17l6-1" stroke="#FF9F43" stroke-width="2.5" stroke-linecap="round" />
-                    </svg>
-                  </span>
-                  <strong>Your first session is a blank page.</strong>
-                  <p>Take a quiz to start your learning timeline.</p>
+              </section>
+              <section class="panel strengths-panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">SIGNALS</p>
+                    <h2>Strong &amp; growing</h2>
+                  </div><span class="panel-spark">✳</span>
                 </div>
-              </div>
-            </section>
-            <section class="panel strengths-panel">
-              <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">SIGNALS</p>
-                  <h2>Strong &amp; growing</h2>
-                </div><span class="panel-spark">✳</span>
-              </div>
-              <div class="strength-pair">
-                <div class="strength-item"><span class="strength-symbol strength-good">↗</span>
-                  <div><small>Strongest topic</small><strong id="strongestTopic">Not enough data</strong></div>
+                <div class="strength-pair">
+                  <div class="strength-item"><span class="strength-symbol strength-good">↗</span>
+                    <div><small>Strongest topic</small><strong id="strongestTopic">Not enough data</strong></div>
+                  </div>
+                  <div class="strength-divider"></div>
+                  <div class="strength-item"><span class="strength-symbol strength-focus">⚡</span>
+                    <div><small>Needs attention</small><strong id="weakestTopic">Not enough data</strong></div>
+                  </div>
                 </div>
-                <div class="strength-divider"></div>
-                <div class="strength-item"><span class="strength-symbol strength-focus">⚡</span>
-                  <div><small>Needs attention</small><strong id="weakestTopic">Not enough data</strong></div>
+                <div class="insight-footer"><span class="insight-dot"></span><span id="insightSummary">Your learning
+                    signals will appear as you practice.</span></div>
+              </section>
+            </div>
+            <div class="dashboard-column">
+              <section class="panel activity-panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">RECENT SESSIONS</p>
+                    <h2>Learning activity</h2>
+                  </div><span class="live-label"><i></i> LIVE</span>
                 </div>
-              </div>
-              <div class="insight-footer"><span class="insight-dot"></span><span id="insightSummary">Your learning
-                  signals will appear as you practice.</span></div>
-            </section>
-            <section class="panel recommendation-panel">
-              <div class="recommendation-glow"></div>
-              <div class="recommendation-content">
-                <p class="eyebrow">A GOOD NEXT STEP</p>
-                <h2 id="recommendationTitle">Start with a little curiosity.</h2>
-                <p id="recommendationText">A short practice session helps MindTrack find the concepts that deserve your
-                  attention.</p>
-                <button class="button button-primary" id="recommendationPractice" type="button">Explore a practice set
-                  <span>→</span></button>
-              </div>
-              <div class="recommendation-art" aria-hidden="true">
-                <svg viewBox="0 0 130 130" fill="none">
-                  <defs>
-                    <linearGradient id="recTarget" x1="20" y1="20" x2="105" y2="110" gradientUnits="userSpaceOnUse">
-                      <stop stop-color="#A682FA" />
-                      <stop offset="1" stop-color="#7649DF" />
-                    </linearGradient>
-                  </defs>
-                  <circle cx="64" cy="68" r="44" fill="url(#recTarget)" />
-                  <circle cx="64" cy="68" r="30" fill="#EAE2FF" />
-                  <circle cx="64" cy="68" r="16" fill="#8052E8" />
-                  <circle cx="64" cy="68" r="6" fill="#FAF8FF" />
-                  <path d="M65 67l32-32" stroke="#FFD36A" stroke-width="5" stroke-linecap="round" />
-                  <path d="M90 28l11 3-3 11-10-4 2-10Z" fill="#FFD36A" />
-                  <path d="M35 20l-4-6M25 27l-7-3" stroke="#FF929F" stroke-width="3" stroke-linecap="round" />
-                </svg>
-              </div>
-            </section>
+                <div class="activity-chart-wrap">
+                  <canvas id="activityChart" aria-label="Recent quiz accuracy chart"></canvas>
+                  <div class="chart-empty" id="activityEmpty">
+                    <span class="chart-empty-mark" aria-hidden="true">
+                      <svg viewBox="0 0 64 48" fill="none">
+                        <rect x="8" y="8" width="48" height="34" rx="11" fill="#A688FA" />
+                        <path
+                          d="M27 18.5c0-1.2 1.3-2 2.4-1.3l10.2 6.5c1 .6 1 2 0 2.6l-10.2 6.5c-1.1.7-2.4-.1-2.4-1.3v-13Z"
+                          fill="#FAF8FF" />
+                        <path d="M52 10l5-4M55 17l6-1" stroke="#FF9F43" stroke-width="2.5" stroke-linecap="round" />
+                      </svg>
+                    </span>
+                    <strong>Your first session is a blank page.</strong>
+                    <p>Take a quiz to start your learning timeline.</p>
+                  </div>
+                </div>
+              </section>
+              <section class="panel consistency-panel" id="consistencyPanel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">LEARNING CONSISTENCY</p>
+                    <h2>Your learning streak</h2>
+                    <p class="consistency-subtitle">Track your daily learning activity and build a consistent habit.</p>
+                  </div>
+                </div>
+                <div class="consistency-body">
+                  <div class="consistency-calendar-area">
+                    <div class="heatmap-scroll" id="consistencyHeatmap" role="region" aria-label="6-month learning activity calendar"></div>
+                    <div class="heatmap-footer">
+                      <div class="heatmap-legend" aria-label="Activity intensity legend">
+                        <span class="legend-item"><i class="heatmap-cell level-0" aria-hidden="true"></i>No activity</span>
+                        <span class="legend-item"><i class="heatmap-cell level-1" aria-hidden="true"></i>Light</span>
+                        <span class="legend-item"><i class="heatmap-cell level-2" aria-hidden="true"></i>Moderate</span>
+                        <span class="legend-item"><i class="heatmap-cell level-3" aria-hidden="true"></i>High</span>
+                      </div>
+                      <p class="consistency-empty-note" id="consistencyEmptyNote">Start practicing to build your learning streak.</p>
+                    </div>
+                    <div class="consistency-day-detail" id="consistencyDayDetail" hidden></div>
+                  </div>
+                  <div class="consistency-stats" aria-label="Streak statistics">
+                    <div class="streak-stat-card">
+                      <span class="streak-stat-icon icon-streak-flame" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+                        </svg>
+                      </span>
+                      <div class="streak-stat-copy">
+                        <strong id="streakCurrent">0 days</strong>
+                        <span>Current streak</span>
+                      </div>
+                    </div>
+                    <div class="streak-stat-card">
+                      <span class="streak-stat-icon icon-streak-award" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="10" />
+                          <circle cx="12" cy="12" r="6" />
+                          <circle cx="12" cy="12" r="2" />
+                        </svg>
+                      </span>
+                      <div class="streak-stat-copy">
+                        <strong id="streakLongest">0 days</strong>
+                        <span>Longest streak</span>
+                      </div>
+                    </div>
+                    <div class="streak-stat-card">
+                      <span class="streak-stat-icon icon-streak-days" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="18" y1="20" x2="18" y2="10" />
+                          <line x1="12" y1="20" x2="12" y2="4" />
+                          <line x1="6" y1="20" x2="6" y2="14" />
+                        </svg>
+                      </span>
+                      <div class="streak-stat-copy">
+                        <strong id="streakActiveDays">0</strong>
+                        <span>Active days</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="heatmap-tooltip" id="heatmapTooltip" role="tooltip" hidden></div>
+              </section>
+              <section class="panel recommendation-panel">
+                <div class="recommendation-glow"></div>
+                <div class="recommendation-content">
+                  <p class="eyebrow">A GOOD NEXT STEP</p>
+                  <h2 id="recommendationTitle">Start with a little curiosity.</h2>
+                  <p id="recommendationText">A short practice session helps MindTrack find the concepts that deserve your
+                    attention.</p>
+                  <button class="button button-primary" id="recommendationPractice" type="button">Explore a practice set
+                    <span>→</span></button>
+                </div>
+                <div class="recommendation-art" aria-hidden="true">
+                  <svg viewBox="0 0 130 130" fill="none">
+                    <defs>
+                      <linearGradient id="recTarget" x1="20" y1="20" x2="105" y2="110" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#A682FA" />
+                        <stop offset="1" stop-color="#7649DF" />
+                      </linearGradient>
+                    </defs>
+                    <circle cx="64" cy="68" r="44" fill="url(#recTarget)" />
+                    <circle cx="64" cy="68" r="30" fill="#EAE2FF" />
+                    <circle cx="64" cy="68" r="16" fill="#8052E8" />
+                    <circle cx="64" cy="68" r="6" fill="#FAF8FF" />
+                    <path d="M65 67l32-32" stroke="#FFD36A" stroke-width="5" stroke-linecap="round" />
+                    <path d="M90 28l11 3-3 11-10-4 2-10Z" fill="#FFD36A" />
+                    <path d="M35 20l-4-6M25 27l-7-3" stroke="#FF929F" stroke-width="3" stroke-linecap="round" />
+                  </svg>
+                </div>
+              </section>
+            </div>
           </div>
           <footer class="page-footer"><span>MindTrack AI</span><span>Learn the why, not just the answer.</span></footer>
         </section>
@@ -516,9 +584,26 @@
               <div class="panel-heading"><div><p class="eyebrow">CHALLENGE LEVEL</p><h2>Performance by difficulty</h2></div></div>
               <div class="learner-chart-wrap"><canvas id="difficultyPerformanceChart" aria-label="Accuracy by difficulty"></canvas><div class="chart-empty" id="difficultyPerformanceEmpty"><strong>No difficulty data yet.</strong><p>Performance appears after quiz answers.</p></div></div>
             </section>
-            <section class="panel learner-chart-panel timeline-panel" id="timelinePanel" hidden>
-              <div class="panel-heading"><div><p class="eyebrow">OVER TIME</p><h2>Learning progress</h2></div></div>
-              <div class="learner-chart-wrap"><canvas id="learnerTimelineChart" aria-label="Learning accuracy over time"></canvas></div>
+            <section class="panel learner-chart-panel timeline-panel" id="timelinePanel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">OVER TIME</p>
+                  <h2>Learning progress</h2>
+                </div>
+                <div class="timeline-filters" role="group" aria-label="Learning progress time range">
+                  <button type="button" class="timeline-filter-btn" data-timeline-range="7">Last 7 days</button>
+                  <button type="button" class="timeline-filter-btn" data-timeline-range="30">Last 30 days</button>
+                  <button type="button" class="timeline-filter-btn is-active" data-timeline-range="all">All time</button>
+                </div>
+              </div>
+              <div class="learner-chart-wrap timeline-chart-wrap">
+                <canvas id="learnerTimelineChart" aria-label="Learning progress over time"></canvas>
+                <div class="chart-empty" id="timelineEmpty">
+                  <strong id="timelineEmptyTitle">Your learning journey starts here</strong>
+                  <p id="timelineEmptyText">Complete your first practice session to see your learning progress over time.</p>
+                  <button class="button button-primary timeline-empty-cta" id="timelineStartPractice" type="button" data-go="quiz">Start practicing <span>→</span></button>
+                </div>
+              </div>
             </section>
           </div>
           <section class="panel learner-topics-panel">
