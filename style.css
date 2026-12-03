@@ -2028,6 +2028,34 @@ button:focus-visible, a:focus-visible {
   gap: 18px;
 }
 
+.simulation-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.simulation-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 13px; margin: -4px 0 16px; padding: 14px 17px; }
+.simulation-control { display: grid; min-width: 190px; gap: 6px; color: var(--text-secondary); font-size: 10px; font-weight: 700; }
+.simulation-control select { min-height: 38px; padding: 0 11px; border: var(--clay-border); border-radius: var(--radius-md); color: var(--text-primary); background: var(--bg-card); font: inherit; font-size: 11px; }
+.simulation-control select option { color: #211747; background: #FAF8FF; }
+.simulation-controls .simulation-rounds { margin-left: auto; }
+.simulation-learner-status { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--text-secondary); font-size: 9px; }
+.simulation-learner-status .session-progress { flex: 1; margin: 0; }
+.run-learner-button { margin-top: 11px; }
+.run-learner-button:disabled, #runSimulations:disabled { opacity: .6; cursor: progress; }
+.simulation-step-list { display: grid; max-height: 330px; gap: 6px; overflow-y: auto; margin-top: 11px; }
+.simulation-step { overflow: hidden; border: 1px solid rgba(128,82,232,.13); border-radius: var(--radius-md); background: var(--bg-card-soft); }
+.simulation-step summary { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 8px; padding: 8px 10px; color: var(--text-primary); font-size: 9px; font-weight: 700; cursor: pointer; list-style: none; }
+.simulation-step summary::-webkit-details-marker { display: none; }
+.simulation-step-outcome { padding: 3px 6px; border-radius: var(--radius-pill); color: var(--success-deep); background: rgba(117,214,161,.18); font-size: 8px; }
+.simulation-step-outcome.is-incorrect { color: var(--error-deep); background: rgba(255,146,159,.18); }
+.simulation-step-detail { display: grid; gap: 5px; padding: 0 10px 10px; color: var(--text-secondary); font-size: 9px; line-height: 1.5; }
+.simulation-step-detail p { margin: 0; }
+.simulation-step-detail strong { color: var(--text-primary); }
+.simulation-difference-panel { margin-top: 15px; border-color: rgba(128,82,232,.24); }
+.simulation-difference-panel[hidden] { display: none; }
+.simulation-difference-panel p { margin: 10px 0 0; color: var(--text-secondary); font-size: 11px; line-height: 1.6; }
+.simulation-comparison-pending { opacity: .76; }
+[data-theme="dark"] .simulation-control select, [data-theme="dark"] .simulation-step { border-color: rgba(188,164,255,.18); color: var(--text-primary); background: #211C40; }
+[data-theme="dark"] .simulation-step-outcome { color: #8BE6B5; background: rgba(117,214,161,.15); }
+[data-theme="dark"] .simulation-step-outcome.is-incorrect { color: #FFA5B0; background: rgba(255,146,159,.16); }
+@media (max-width: 580px) { .simulation-controls { align-items: stretch; flex-direction: column; }.simulation-control { min-width: 0; }.simulation-controls .simulation-rounds { align-self: flex-start; margin-left: 0; }.simulation-actions { width: 100%; }.simulation-actions .button { flex: 1; }.simulation-step summary { grid-template-columns: minmax(0,1fr) auto; }.simulation-step summary > span:last-child { grid-column: 1 / -1; } }
+
 .learner-card {
   padding: 22px;
 }

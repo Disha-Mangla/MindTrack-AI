@@ -2,7 +2,7 @@ import { questionBank, topics, difficulties, questionCounts, topicDetails, topic
 import { createAdaptiveState, evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
 import { misconceptionDashboard, misconceptionPractice, recordMisconception } from "./misconceptionTracker.js";
 import { getAnalytics } from "./analytics.js";
-import { runComparison } from "./simulation.js";
+import { createSimulationResultsState, resetSimulationResultsState, runComparison, runStrongSimulation, runWeakSimulation } from "./simulation.js";
 import { loadProgress, saveProgress, resetProgress, switchLearner } from "./storage.js";
 
 const pageNames = {
@@ -15,7 +15,7 @@ const pageNames = {
 const THEME_STORAGE_KEY = "mindtrack-theme";
 const charts = {};
 let progress = loadProgress();
-let simulationResults = null;
+let simulationResults = createSimulationResultsState();
 let selectedTopic = "All topics";
 let session = createSession();
 
@@ -506,49 +506,131 @@ function advanceQuestion() {
   renderQuiz();
 }
 
-function simulationReport(result) {
-  const topicLines = result.topicStats.map((stat) => `${stat.topic}: ${stat.attempted ? `${stat.accuracy}% (${stat.attempted})` : "not sampled"}`).join(" · ");
-  const repeatText = result.flagged.length ? `Repeated misconception: ${result.flagged.map((item) => `${item.id.replaceAll("_", " ")} (${item.count})`).join(", ")}.` : "No repeated misconception surfaced in this run.";
-  const pathSummary = result.path.slice(0, 5).map((step) => `${step.questionId} ${step.correct ? "✓" : "×"} (${step.difficulty})`).join(" · ");
-  return `<span><strong>Path:</strong> ${pathSummary} · …</span><br><span><strong>Topics:</strong> ${topicLines}</span><br><span><strong>Patterns:</strong> ${repeatText}</span>`;
+function renderSimulationLearner(result, type) {
+  if (!result) return;
+  const strong = type === "strong";
+  const prefix = strong ? "simStrong" : "simWeak";
+  const canvasName = strong ? "strongPath" : "weakPath";
+  const color = strong ? "#8052E8" : "#5B8DEF";
+  document.querySelector(`#${prefix}Accuracy`).textContent = result.attempted ? `${result.accuracy}%` : "—";
+  document.querySelector(`#${prefix}Counts`).textContent = `${result.correct} / ${result.incorrect}`;
+  document.querySelector(`#${prefix}Level`).textContent = result.attempted ? result.difficulty : "Medium";
+  document.querySelector(`#${prefix}Misconceptions`).textContent = `${result.misconceptions.length} · ${result.flagged.length} flagged`;
+  document.querySelector(`#${type}Status`).textContent = result.attempted
+    ? `Complete · ${result.attempted} of ${result.limit} questions`
+    : `No questions available for ${result.topic ?? "this selection"}.`;
+  document.querySelector(`#${type}ProgressBar`).style.width = `${result.limit ? result.attempted / result.limit * 100 : 0}%`;
+
+  const topicSummary = result.topicStats.map((stat) => `${stat.topic}: ${stat.attempted ? `${stat.correct}/${stat.attempted} correct` : "not sampled"}`).join(" · ");
+  const distribution = difficulties.map((difficulty) => `${difficulty} ${result.difficultyDistribution[difficulty]}`).join(" · ");
+  const flaggedText = result.flagged.length
+    ? result.flagged.map((record) => `${record.misconceptionName} (${record.occurrenceCount}) · ${Object.keys(record.conceptCounts).map((key) => key.split("::").slice(1).join("::")).join(", ")}`).join("; ")
+    : result.misconceptions.length ? `${result.misconceptions.length} mapped misconception${result.misconceptions.length === 1 ? "" : "s"}; none repeated yet.` : "No mapped misconception occurred.";
+  document.querySelector(`#${type}Report`).innerHTML = `<span><strong>Topic performance:</strong> ${topicSummary}</span><br><span><strong>Difficulty mix:</strong> ${distribution}</span><br><span><strong>Misconceptions:</strong> ${flaggedText}</span>`;
+  document.querySelector(`#${type}Steps`).innerHTML = result.path.map((step) => `<details class="simulation-step"><summary><span>${step.step}. ${step.questionId}</span><span class="simulation-step-outcome ${step.correct ? "is-correct" : "is-incorrect"}">${step.correct ? "Correct" : "Incorrect"}</span><span>${step.difficulty} → ${step.newDifficulty}</span></summary><div class="simulation-step-detail"><strong>${step.concept}</strong><p>${step.question}</p><p><strong>Selected:</strong> ${step.selectedOption}${step.correct ? "" : ` · <strong>Correct:</strong> ${step.correctOption}`}</p><p><strong>Explanation:</strong> ${step.explanation}</p><p><strong>Why this question:</strong> ${step.selectionReason}</p><p><strong>Adaptation:</strong> ${step.reason}</p>${step.misconceptionId ? `<p><strong>Mapped misconception:</strong> ${step.misconceptionName} · ${step.misconceptionId} · ${step.misconceptionOccurrenceCount} occurrence${step.misconceptionOccurrenceCount === 1 ? "" : "s"}${step.misconceptionFlagged ? " · Flagged" : ""}</p>` : step.mappingMissing ? "<p>No mapped misconception for this selected option.</p>" : ""}</div></details>`).join("");
+
+  const levelNumber = { Easy: 1, Medium: 2, Hard: 3 };
+  if (!result.path.length) {
+    toggleEmpty(strong ? "strongPathEmpty" : "weakPathEmpty", true);
+    charts[canvasName]?.destroy();
+    delete charts[canvasName];
+    return;
+  }
+  toggleEmpty(strong ? "strongPathEmpty" : "weakPathEmpty", false);
+  const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
+  makeChart(canvasName, strong ? "strongPathChart" : "weakPathChart", {
+    type: "line",
+    data: { labels: result.path.map((step) => step.step), datasets: [{ data: result.path.map((step) => levelNumber[step.newDifficulty]), borderColor: color, backgroundColor: `${color}22`, fill: true, tension: .28, pointRadius: 3, pointBackgroundColor: result.path.map((step) => step.correct ? "#75D6A1" : "#FF929F"), pointBorderColor: "#FAF8FF", borderWidth: 2.5 }] },
+    options: { ...defaults, plugins: { ...defaults.plugins, tooltip: { ...defaults.plugins.tooltip, callbacks: { label: (context) => { const step = result.path[context.dataIndex]; return `${step.correct ? "Correct" : "Incorrect"} · ${step.difficulty} question → ${step.newDifficulty}`; } } } } },
+  });
 }
 
-function renderSimulation() {
-  if (!simulationResults) return;
-  const { strong, support } = simulationResults;
-  document.querySelector("#simStrongAccuracy").textContent = `${strong.accuracy}%`;
-  document.querySelector("#simStrongLevel").textContent = strong.difficulty;
-  document.querySelector("#simStrongMisconceptions").textContent = `${strong.flagged.length} flagged`;
-  document.querySelector("#simWeakAccuracy").textContent = `${support.accuracy}%`;
-  document.querySelector("#simWeakLevel").textContent = support.difficulty;
-  document.querySelector("#simWeakMisconceptions").textContent = `${support.flagged.length} flagged`;
-  document.querySelector("#strongReport").innerHTML = simulationReport(strong);
-  document.querySelector("#weakReport").innerHTML = simulationReport(support);
-  document.querySelector("#simulationRounds").textContent = `${strong.attempted} questions each`;
-  document.querySelector("#comparisonCaption").textContent = `${strong.accuracy}% vs ${support.accuracy}% accuracy · live adaptive paths`;
-  toggleEmpty("strongPathEmpty", false);
-  toggleEmpty("weakPathEmpty", false);
+function renderSimulationComparison() {
+  const { strong, support } = simulationResults ?? {};
+  const bothComplete = Boolean(strong && support);
+  document.querySelector("#simulationComparisonPanel").classList.toggle("simulation-comparison-pending", !bothComplete);
+  if (!bothComplete) {
+    toggleEmpty("comparisonEmpty", true);
+    charts.comparison?.destroy();
+    delete charts.comparison;
+    document.querySelector("#comparisonCaption").textContent = strong || support ? "Run the other learner to compare paths" : "Run both learners to compare outcomes";
+    document.querySelector("#simulationDifferencePanel").hidden = true;
+    return;
+  }
   toggleEmpty("comparisonEmpty", false);
+  document.querySelector("#comparisonCaption").textContent = `${strong.accuracy}% vs ${support.accuracy}% accuracy · ${strong.attempted}/${support.attempted} questions`;
+  document.querySelector("#simulationRounds").textContent = `${strong.attempted} questions each · ${simulationResults.topic ?? "All topics"}`;
+  const difference = strong.accuracy - support.accuracy;
+  document.querySelector("#simulationDifferencePanel").hidden = false;
+  document.querySelector("#simulationDifferenceText").textContent = `Both learners used the same adaptive rules, starting at Medium. The strong learner answered ${strong.correct} correctly and finished at ${strong.difficulty}; the weak learner answered ${support.correct} correctly and finished at ${support.difficulty}. The ${Math.abs(difference)}-point accuracy gap comes from their answer strategies. ${support.flagged.length ? `The weak learner repeated ${support.flagged.map((record) => record.misconceptionName).join(", ")}, triggering the existing flag threshold.` : "No repeated mapped misconception occurred in this run."}`;
   const levelNumber = { Easy: 1, Medium: 2, Hard: 3 };
-  const pathChart = (result, color) => {
-    const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
-    return {
-      type: "line",
-      data: { labels: result.path.map((step) => step.step), datasets: [{ data: result.path.map((step) => levelNumber[step.levelAfter]), borderColor: color, backgroundColor: `${color}22`, fill: true, tension: .28, pointRadius: 3.5, pointBackgroundColor: result.path.map((step) => step.correct ? "#75D6A1" : "#FF929F"), pointBorderColor: "#FAF8FF", pointBorderWidth: 1.5, borderWidth: 2.5 }] },
-      options: { ...defaults, plugins: { ...defaults.plugins, tooltip: { ...defaults.plugins.tooltip, callbacks: { label: (context) => `${result.path[context.dataIndex].correct ? "Correct" : "Incorrect"} · ${result.path[context.dataIndex].difficulty} question → ${result.path[context.dataIndex].levelAfter}` } } } },
-    };
-  };
-  makeChart("strongPath", "strongPathChart", pathChart(strong, "#8052E8"));
-  makeChart("weakPath", "weakPathChart", pathChart(support, "#5B8DEF"));
+  const maxSteps = Math.max(strong.path.length, support.path.length);
   const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
   makeChart("comparison", "comparisonChart", {
     type: "line",
-    data: { labels: strong.path.map((step) => step.step), datasets: [
-      { label: "Strong student", data: strong.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#8052E8", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
-      { label: "Needs support", data: support.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#5B8DEF", backgroundColor: "transparent", tension: .28, pointRadius: 3, borderWidth: 2.5 },
+    data: { labels: Array.from({ length: maxSteps }, (_, index) => index + 1), datasets: [
+      { label: "Strong learner", data: strong.path.map((step) => levelNumber[step.newDifficulty]), borderColor: "#8052E8", backgroundColor: "transparent", tension: .28, pointRadius: 2.5, borderWidth: 2.5 },
+      { label: "Weak learner", data: support.path.map((step) => levelNumber[step.newDifficulty]), borderColor: "#5B8DEF", backgroundColor: "transparent", tension: .28, pointRadius: 2.5, borderWidth: 2.5 },
     ] },
     options: { ...defaults, plugins: { ...defaults.plugins, legend: { display: true, labels: { color: isDarkTheme() ? "#F3F0FF" : "#211747", usePointStyle: true, boxWidth: 8, boxHeight: 8, font: { family: "DM Sans", size: 11, weight: "600" } } } } },
   });
+}
+
+function renderSimulation() {
+  renderSimulationLearner(simulationResults?.strong, "strong");
+  renderSimulationLearner(simulationResults?.support, "weak");
+  renderSimulationComparison();
+}
+
+function setSimulationStatus(type, status, progressValue = 0) {
+  document.querySelector(`#${type}Status`).textContent = status;
+  document.querySelector(`#${type}ProgressBar`).style.width = `${progressValue}%`;
+}
+
+async function startSimulationLearner(type) {
+  const resultKey = type === "strong" ? "strong" : "support";
+  const topic = document.querySelector("#simulationTopic").value || null;
+  const questions = Number(document.querySelector("#simulationQuestionLimit").value);
+  if (simulationResults && (simulationResults.topic !== topic || simulationResults.questions !== questions)) {
+    resetSimulationResults();
+  }
+  const control = document.querySelector(type === "strong" ? "#runStrongSimulation" : "#runWeakSimulation");
+  control.disabled = true;
+  setSimulationStatus(type, "Running deterministic simulation…", 20);
+  await new Promise((resolve) => setTimeout(resolve, 24));
+  try {
+    simulationResults ??= { topic, questions };
+    simulationResults.topic = topic;
+    simulationResults.questions = questions;
+    simulationResults[resultKey] = type === "strong" ? runStrongSimulation({ topic, questions }) : runWeakSimulation({ topic, questions });
+    renderSimulationLearner(simulationResults[resultKey], type);
+    renderSimulationComparison();
+  } catch (error) {
+    setSimulationStatus(type, `Simulation error: ${error.message}`, 0);
+  } finally {
+    control.disabled = false;
+  }
+}
+
+function resetSimulationResults() {
+  simulationResults = resetSimulationResultsState();
+  for (const name of ["strongPath", "weakPath", "comparison"]) {
+    charts[name]?.destroy();
+    delete charts[name];
+  }
+  for (const type of ["strong", "weak"]) {
+    const prefix = type === "strong" ? "simStrong" : "simWeak";
+    document.querySelector(`#${prefix}Accuracy`).textContent = "—";
+    document.querySelector(`#${prefix}Counts`).textContent = "—";
+    document.querySelector(`#${prefix}Level`).textContent = "Medium";
+    document.querySelector(`#${prefix}Misconceptions`).textContent = "—";
+    document.querySelector(`#${type}Status`).textContent = "Waiting to run";
+    document.querySelector(`#${type}ProgressBar`).style.width = "0%";
+    document.querySelector(`#${type}Report`).innerHTML = `<span class="report-empty">Waiting for a simulation run.</span>`;
+    document.querySelector(`#${type}Steps`).innerHTML = "";
+    toggleEmpty(`${type}PathEmpty`, true);
+  }
+  renderSimulationComparison();
 }
 
 function renderAll() {
@@ -633,6 +715,7 @@ document.querySelector("#learnerSelect").addEventListener("change", (event) => {
   session = createSession();
   renderAll();
 });
+document.querySelector("#simulationTopic").innerHTML = `<option value="">All topics</option>${topics.map((topic) => `<option value="${topic}">${topic}</option>`).join("")}`;
 document.querySelector("#practiceRecommendations").addEventListener("click", (event) => {
   const button = event.target.closest(".start-recommendation");
   if (!button) return;
@@ -647,14 +730,17 @@ document.querySelector("#misconceptionList").addEventListener("click", (event) =
   else if (event.target.closest("[data-go='quiz']")) startSession();
 });
 document.querySelector("#runSimulations").addEventListener("click", () => {
-  simulationResults = runComparison();
-  renderSimulation();
+  resetSimulationResults();
+  Promise.all([startSimulationLearner("strong"), startSimulationLearner("weak")]);
 });
+document.querySelector("#runStrongSimulation").addEventListener("click", () => startSimulationLearner("strong"));
+document.querySelector("#runWeakSimulation").addEventListener("click", () => startSimulationLearner("weak"));
+document.querySelector("#resetSimulations").addEventListener("click", resetSimulationResults);
 document.querySelector("#resetProgress").addEventListener("click", () => {
   if (!window.confirm("Reset all saved MindTrack progress? This cannot be undone.")) return;
   progress = resetProgress();
   session = createSession();
-  simulationResults = null;
+  resetSimulationResults();
   document.querySelector("#simStrongAccuracy").textContent = "—";
   document.querySelector("#simStrongLevel").textContent = "Medium";
   document.querySelector("#simStrongMisconceptions").textContent = "—";
@@ -663,15 +749,6 @@ document.querySelector("#resetProgress").addEventListener("click", () => {
   document.querySelector("#simWeakMisconceptions").textContent = "—";
   document.querySelector("#strongReport").innerHTML = `<span class="report-empty">Waiting for a simulation run.</span>`;
   document.querySelector("#weakReport").innerHTML = `<span class="report-empty">Waiting for a simulation run.</span>`;
-  for (const name of ["strongPath", "weakPath", "comparison"]) {
-    charts[name]?.destroy();
-    delete charts[name];
-  }
-  toggleEmpty("strongPathEmpty", true);
-  toggleEmpty("weakPathEmpty", true);
-  toggleEmpty("comparisonEmpty", true);
-  document.querySelector("#comparisonCaption").textContent = "Run a simulation to compare outcomes";
-  document.querySelector("#simulationRounds").textContent = "15 questions each";
   renderAll();
 });
 

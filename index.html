@@ -552,13 +552,15 @@
               <h1>Two learners. <span>One engine.</span></h1>
               <p class="heading-subtitle">Watch the same adaptive system respond to two very different answer patterns.
               </p>
-            </div><button class="button button-primary" id="runSimulations"><span class="button-spark">↻</span> Run
-              simulation</button>
+            </div><div class="simulation-actions"><button class="button button-quiet" id="resetSimulations" type="button">Reset runs</button><button class="button button-primary" id="runSimulations"><span class="button-spark">↻</span> Run both learners</button></div>
           </div>
           <div class="simulation-intro"><span class="simulation-intro-icon">⇄</span>
-            <p>These profiles are generated through live question selection and the same difficulty rules used in your
-              quiz. Nothing in the reports is prewritten.</p><span class="simulation-rounds" id="simulationRounds">15
-              questions each</span>
+            <p>Both profiles use the same question selector, difficulty updates, and misconception tracker as real practice. Their answer strategies are deterministic and simulation data stays separate from learner progress.</p>
+          </div>
+          <div class="simulation-controls panel">
+            <label class="simulation-control"><span>Topic</span><select id="simulationTopic"><option value="">All topics</option></select></label>
+            <label class="simulation-control"><span>Question limit per learner</span><select id="simulationQuestionLimit"><option value="5">5 questions</option><option value="10">10 questions</option><option value="15" selected>15 questions</option><option value="30">30 questions</option></select></label>
+            <span class="simulation-rounds" id="simulationRounds">15 questions each</span>
           </div>
           <div class="simulation-grid">
             <article class="panel learner-card learner-strong">
@@ -566,16 +568,19 @@
                 <div class="learner-avatar avatar-lavender">A</div>
                 <div>
                   <p class="eyebrow">LEARNER A</p>
-                  <h2>Strong student</h2>
+                  <h2>Strong learner</h2>
                 </div><span class="learner-trait trait-strong">High mastery</span>
               </div>
               <p class="learner-description">Builds momentum across topics, with a high chance of selecting the correct
                 answer.</p>
               <div class="learner-stat-row">
                 <div><small>Accuracy</small><strong id="simStrongAccuracy">—</strong></div>
+                <div><small>Correct / incorrect</small><strong id="simStrongCounts">—</strong></div>
                 <div><small>Final level</small><strong id="simStrongLevel">Medium</strong></div>
                 <div><small>Misconceptions</small><strong id="simStrongMisconceptions">—</strong></div>
               </div>
+              <div class="simulation-learner-status"><span id="strongStatus">Waiting to run</span><div class="session-progress"><div id="strongProgressBar"></div></div></div>
+              <button type="button" class="button button-quiet run-learner-button" id="runStrongSimulation">Run strong learner <span>→</span></button>
               <div class="learner-chart-wrap"><canvas id="strongPathChart"
                   aria-label="Strong learner adaptive path"></canvas>
                 <div class="chart-empty chart-empty-small" id="strongPathEmpty"><span
@@ -584,22 +589,26 @@
               </div>
               <div class="learner-report" id="strongReport"><span class="report-empty">Waiting for a simulation
                   run.</span></div>
+                <div class="simulation-step-list" id="strongSteps"></div>
             </article>
             <article class="panel learner-card learner-developing">
               <div class="learner-head">
                 <div class="learner-avatar avatar-blue">B</div>
                 <div>
                   <p class="eyebrow">LEARNER B</p>
-                  <h2>Needs support</h2>
+                  <h2>Weak learner</h2>
                 </div><span class="learner-trait trait-support">Building foundations</span>
               </div>
               <p class="learner-description">Revisits tricky concepts, with a lower chance of a correct answer and room
                 to grow.</p>
               <div class="learner-stat-row">
                 <div><small>Accuracy</small><strong id="simWeakAccuracy">—</strong></div>
+                <div><small>Correct / incorrect</small><strong id="simWeakCounts">—</strong></div>
                 <div><small>Final level</small><strong id="simWeakLevel">Medium</strong></div>
                 <div><small>Misconceptions</small><strong id="simWeakMisconceptions">—</strong></div>
               </div>
+              <div class="simulation-learner-status"><span id="weakStatus">Waiting to run</span><div class="session-progress"><div id="weakProgressBar"></div></div></div>
+              <button type="button" class="button button-quiet run-learner-button" id="runWeakSimulation">Run weak learner <span>→</span></button>
               <div class="learner-chart-wrap"><canvas id="weakPathChart"
                   aria-label="Learner needing support adaptive path"></canvas>
                 <div class="chart-empty chart-empty-small" id="weakPathEmpty"><span
@@ -608,14 +617,15 @@
               </div>
               <div class="learner-report" id="weakReport"><span class="report-empty">Waiting for a simulation
                   run.</span></div>
+                <div class="simulation-step-list" id="weakSteps"></div>
             </article>
           </div>
-          <section class="panel comparison-panel">
+          <section class="panel comparison-panel" id="simulationComparisonPanel">
             <div class="panel-heading">
               <div>
                 <p class="eyebrow">SIDE BY SIDE</p>
                 <h2>Learning path comparison</h2>
-              </div><span class="comparison-caption" id="comparisonCaption">Run a simulation to compare outcomes</span>
+              </div><span class="comparison-caption" id="comparisonCaption">Run both learners to compare outcomes</span>
             </div>
             <div class="comparison-chart-wrap"><canvas id="comparisonChart"
                 aria-label="Learner comparison chart"></canvas>
@@ -625,6 +635,7 @@
               </div>
             </div>
           </section>
+          <section class="panel simulation-difference-panel" id="simulationDifferencePanel" hidden><div class="panel-heading"><div><p class="eyebrow">WHY THE PATHS DIFFER</p><h2>Same engine, different answers</h2></div></div><p id="simulationDifferenceText"></p></section>
         </section>
       </div>
     </main>

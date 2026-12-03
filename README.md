@@ -11,16 +11,7 @@ MindTrack AI is a local-first adaptive quiz platform focused on the ideas behind
 The app is static and needs no build or package installation. Chart.js and the two display fonts load from CDNs, so an internet connection is needed for charts and custom fonts. Quiz, adaptation, misconception tracking, and LocalStorage do not use a paid API or backend.
 
 ## Features
-
-- 180 authored multiple-choice questions across six topics, with 30 questions per topic and difficulty/concept tags.
-- Adaptive practice starts at Medium. Two consecutive correct answers move up one level; an incorrect answer moves down one level and resets the streak. Easy and Hard are the bounds.
-- Each incorrect distractor maps to a named misconception ID and explanation. Repeated IDs are grouped per learner and flagged on the second occurrence; correct answers do not change those counts.
-- Dashboard, analytics, topic classifications, practice recommendations, and charts derive from the learner's answer history. Topic labels require at least three attempts; otherwise the UI says "Not enough data".
-- Strong and support learner simulations use the same question selector, difficulty updates, and misconception tracker as the quiz. The deterministic profiles make repeatable hackathon demos.
-- Progress is stored under `mindtrack-ai-progress-v1` in LocalStorage. Use **Reset progress** on the dashboard to clear it after confirmation.
-- Learning Analytics is the personalized Learner View: answer totals, six-topic and concept performance, difficulty breakdowns, misconception summary, targeted next practice, and charts are derived from that learner's saved history.
-- Use the profile selector in the top bar to switch between Student and Learner 2. Histories and misconception records remain separate in the existing LocalStorage record.
-- Concept labels need at least two attempts. Time-series charts are hidden unless at least three timestamped answers span two different dates.
+- Learner Simulation runs deterministic strong and weak profiles through the shared adaptive engine. Topic and question count are selectable; simulation results remain in memory and never enter saved learner histories.
 
 ## Demo flow
 
@@ -51,6 +42,12 @@ Run the personalized learner-view calculations, recommendations, persistence, an
 node --experimental-default-type=module ./tests/learnerView.test.js
 ```
 
+Run the deterministic two-learner simulation, adaptive-engine parity, misconception, and isolation scenarios with Node.js:
+
+```sh
+node --experimental-default-type=module ./tests/simulation.test.js
+```
+
 ## Project structure
 
 ```text
@@ -69,4 +66,5 @@ tests/
   adaptiveEngine.test.js
   learnerView.test.js
   misconceptionTracker.test.js
+  simulation.test.js
 ```
