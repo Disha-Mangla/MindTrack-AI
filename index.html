@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d17">
+  <meta name="description" content="MindTrack AI adapts practice to the way you learn and helps surface the concepts behind every mistake.">
+  <title>MindTrack AI | Learning workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#dashboard" aria-label="MindTrack AI dashboard">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="brand-copy">mindtrack<span>AI</span></span>
+      </a>
+
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a class="nav-link is-active" href="#dashboard" data-page="dashboard"><span class="nav-icon">◫</span><span>Dashboard</span></a>
+        <a class="nav-link" href="#quiz" data-page="quiz"><span class="nav-icon">⌁</span><span>Take quiz</span><span class="nav-count" id="quizNavCount">30</span></a>
+        <a class="nav-link" href="#misconceptions" data-page="misconceptions"><span class="nav-icon">◎</span><span>Misconception tracker</span></a>
+        <a class="nav-link" href="#analytics" data-page="analytics"><span class="nav-icon">▥</span><span>Learning analytics</span></a>
+        <a class="nav-link" href="#simulation" data-page="simulation"><span class="nav-icon">⇄</span><span>Learner simulation</span></a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="sidebar-note">
+          <span class="note-orbit" aria-hidden="true">✳</span>
+          <p>Every wrong answer has a reason. Find yours.</p>
+        </div>
+        <div class="profile-mini" aria-label="Current learner profile">
+          <span class="avatar avatar-lavender">S</span>
+          <span class="profile-copy"><strong>Student</strong><small>Personal workspace</small></span>
+          <span class="profile-dots" aria-hidden="true">···</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" id="mobileMenu" type="button" aria-label="Open navigation">☰</button>
+        <div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="pageTitle">Dashboard</strong></div>
+        <div class="topbar-actions">
+          <div class="learning-status"><span class="status-dot"></span><span id="learningStatus">Ready to learn</span></div>
+          <div class="notification-wrap"><button class="icon-button notification-button" id="notificationsButton" type="button" aria-label="Notifications" aria-expanded="false"><span>♧</span><i></i></button><div class="notification-popover" id="notificationPopover" hidden><strong id="notificationTitle">You're all caught up.</strong><p id="notificationText">Your learning signals will appear here as you practice.</p></div></div>
+          <div class="profile-top" aria-label="Student profile"><span class="avatar avatar-blue">S</span><span>Student</span><span class="chevron">⌄</span></div>
+        </div>
+      </header>
+
+      <div class="page-content">
+        <section class="page-view is-visible" id="page-dashboard" data-view="dashboard">
+          <div class="page-heading dashboard-heading">
+            <div><p class="eyebrow">THURSDAY, DECEMBER 3</p><h1>Your learning, <span>in focus.</span></h1><p class="heading-subtitle">A clearer picture of what you know and what to practice next.</p></div>
+            <div class="heading-actions"><button class="button button-quiet reset-progress" id="resetProgress" type="button" title="Clear saved learner progress">↺ Reset progress</button><button class="button button-primary" data-go="quiz"><span class="button-spark">✳</span> Start a quiz <span class="button-arrow">↗</span></button></div>
+          </div>
+
+          <div class="metric-grid">
+            <article class="metric-card metric-questions"><div class="metric-top"><span>Questions attempted</span><span class="metric-icon icon-cyan">↗</span></div><div class="metric-value" id="metricAttempts">0</div><div class="metric-foot"><span class="neutral-pill">All time</span><span>Across every topic</span></div><div class="metric-line line-cyan"></div></article>
+            <article class="metric-card metric-accuracy"><div class="metric-top"><span>Overall accuracy</span><span class="metric-icon icon-violet">◌</span></div><div class="metric-value" id="metricAccuracy">—<small>%</small></div><div class="metric-foot"><span class="neutral-pill" id="accuracyContext">No answers yet</span><span>Correct responses</span></div><div class="metric-line line-violet"></div></article>
+            <article class="metric-card metric-level"><div class="metric-top"><span>Current level</span><span class="metric-icon icon-blue">⌁</span></div><div class="metric-value metric-level-value" id="metricLevel">Medium</div><div class="metric-foot"><span class="neutral-pill">Adaptive</span><span>Changes with your answers</span></div><div class="metric-line line-blue"></div></article>
+            <article class="metric-card metric-insights"><div class="metric-top"><span>Misconceptions found</span><span class="metric-icon icon-amber">◎</span></div><div class="metric-value" id="metricMisconceptions">0</div><div class="metric-foot"><span class="neutral-pill" id="flaggedContext">0 repeated</span><span>Patterns worth a second look</span></div><div class="metric-line line-amber"></div></article>
+          </div>
+
+          <div class="dashboard-grid">
+            <section class="panel topic-panel">
+              <div class="panel-heading"><div><p class="eyebrow">YOUR SUBJECTS</p><h2>Topic progress</h2></div><a class="text-link" href="#analytics">View analytics <span>↗</span></a></div>
+              <div class="topic-list" id="topicProgress"><div class="empty-inline"><span class="empty-icon">◌</span><div><strong>Your progress will show up here</strong><p>Answer a few questions to see how each topic is taking shape.</p></div></div></div>
+            </section>
+            <section class="panel activity-panel">
+              <div class="panel-heading"><div><p class="eyebrow">RECENT SESSIONS</p><h2>Learning activity</h2></div><span class="live-label"><i></i> LIVE</span></div>
+              <div class="activity-chart-wrap"><canvas id="activityChart" aria-label="Recent quiz accuracy chart"></canvas><div class="chart-empty" id="activityEmpty"><span class="chart-empty-mark">⌁</span><strong>Your first session is a blank page.</strong><p>Take a quiz to start your learning timeline.</p></div></div>
+            </section>
+            <section class="panel strengths-panel">
+              <div class="panel-heading"><div><p class="eyebrow">SIGNALS</p><h2>Strong &amp; growing</h2></div><span class="panel-spark">✳</span></div>
+              <div class="strength-pair"><div class="strength-item"><span class="strength-symbol strength-good">↗</span><div><small>Strongest topic</small><strong id="strongestTopic">Not enough data</strong></div></div><div class="strength-divider"></div><div class="strength-item"><span class="strength-symbol strength-focus">⌖</span><div><small>Needs attention</small><strong id="weakestTopic">Not enough data</strong></div></div></div>
+              <div class="insight-footer"><span class="insight-dot"></span><span id="insightSummary">Your learning signals will appear as you practice.</span></div>
+            </section>
+            <section class="panel recommendation-panel">
+              <div class="recommendation-glow"></div><div class="recommendation-content"><p class="eyebrow">A GOOD NEXT STEP</p><h2 id="recommendationTitle">Start with a little curiosity.</h2><p id="recommendationText">A short practice session helps MindTrack find the concepts that deserve your attention.</p><button class="button button-quiet" id="recommendationPractice" type="button">Explore a practice set <span>→</span></button></div><div class="recommendation-art" aria-hidden="true"><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div><div class="art-core">✳</div><span class="art-orbit orbit-a"></span><span class="art-orbit orbit-b"></span></div>
+            </section>
+          </div>
+          <footer class="page-footer"><span>MindTrack AI</span><span>Learn the why, not just the answer.</span></footer>
+        </section>
+
+        <section class="page-view" id="page-quiz" data-view="quiz">
+          <div class="page-heading compact-heading"><div><p class="eyebrow">ADAPTIVE PRACTICE</p><h1>Take a <span>quiz.</span></h1><p class="heading-subtitle">One question at a time. The next one meets you where you are.</p></div><div class="quiz-level"><span class="status-dot"></span><span>Current level</span><strong class="difficulty-badge" id="quizDifficulty">Medium</strong></div></div>
+          <div class="quiz-layout"><div class="quiz-main panel" id="quizCard"><div class="quiz-welcome"><div class="quiz-welcome-mark">✳</div><p class="eyebrow">YOUR NEXT SESSION</p><h2>Practice with a purpose.</h2><p>Choose an answer, learn why it works, and let your next question adapt to your progress.</p><div class="quiz-topic-chips"><span>JavaScript</span><span>DBMS</span><span>Networks</span></div><button class="button button-primary" id="startQuiz"><span class="button-spark">✳</span> Begin practice <span class="button-arrow">↗</span></button></div></div>
+            <aside class="quiz-side"><section class="panel session-panel"><div class="panel-heading"><div><p class="eyebrow">THIS SESSION</p><h2>Your path</h2></div><span class="session-counter" id="sessionCounter">0 answered</span></div><div class="session-progress"><div id="sessionProgressBar"></div></div><div class="session-stats"><div><strong id="sessionCorrect">0</strong><span>correct</span></div><div><strong id="sessionAccuracy">—</strong><span>accuracy</span></div><div><strong id="sessionStreak">0</strong><span>streak</span></div></div></section><section class="panel adaptation-panel"><p class="eyebrow">ADAPTATION LOG</p><h2>How your path shifts</h2><div id="adaptationHistory" class="adaptation-list"><div class="empty-log"><span>⌁</span><p>Your difficulty decisions will appear here after each answer.</p></div></div></section></aside></div>
+        </section>
+
+        <section class="page-view" id="page-misconceptions" data-view="misconceptions">
+          <div class="page-heading compact-heading"><div><p class="eyebrow">PATTERNS, NOT LABELS</p><h1>Misconception <span>tracker.</span></h1><p class="heading-subtitle">Understand the thinking behind a wrong answer, then practice the idea that untangles it.</p></div><div class="tracker-summary"><strong id="trackerTotal">0</strong><span>patterns identified</span></div></div>
+          <div class="tracker-banner"><div class="tracker-banner-icon">◎</div><div><strong>One miss is a moment. A repeat is a signal.</strong><p>MindTrack flags a misconception only after the same idea appears twice.</p></div><div class="flag-legend"><span class="severity-dot dot-watch"></span> Watch<span class="severity-dot dot-flagged"></span> Repeated</div></div>
+          <div class="misconception-list" id="misconceptionList"><div class="large-empty panel"><div class="large-empty-icon">◉</div><h2>No patterns yet.</h2><p>When an answer is incorrect, we'll connect the selected option to the concept behind it.</p><button class="button button-primary" data-go="quiz">Start a quiz <span class="button-arrow">↗</span></button></div></div>
+        </section>
+
+        <section class="page-view" id="page-analytics" data-view="analytics">
+          <div class="page-heading compact-heading"><div><p class="eyebrow">LEARNING ANALYTICS</p><h1>See your <span>shape.</span></h1><p class="heading-subtitle">Real patterns from your answers, organized by topic and concept.</p></div><div class="analytics-filter"><span class="filter-dot"></span> All time <span class="chevron">⌄</span></div></div>
+          <div class="analytics-overview"><section class="panel analytics-chart-panel"><div class="panel-heading"><div><p class="eyebrow">TOPIC BREAKDOWN</p><h2>Accuracy by subject</h2></div><span class="chart-legend"><i></i> Accuracy</span></div><div class="analytics-chart-wrap"><canvas id="topicChart" aria-label="Accuracy by topic chart"></canvas><div class="chart-empty" id="topicChartEmpty"><span class="chart-empty-mark">◌</span><strong>Your topics are ready when you are.</strong><p>Answer questions to build your comparison.</p></div></div></section>
+            <section class="panel concept-panel"><div class="panel-heading"><div><p class="eyebrow">KNOWLEDGE MAP</p><h2>Concept performance</h2></div><span class="panel-spark">✳</span></div><div id="conceptPerformance" class="concept-list"><div class="empty-inline"><span class="empty-icon">⌖</span><div><strong>No concepts mapped yet</strong><p>Concept-level signals appear after your first answers.</p></div></div></div></section></div>
+          <section class="panel analytics-topics-panel"><div class="panel-heading"><div><p class="eyebrow">SUBJECT DETAIL</p><h2>Topic-by-topic</h2></div></div><div id="analyticsTopicRows" class="analytics-topic-rows"><div class="empty-inline"><span class="empty-icon">▥</span><div><strong>Your learning summary starts here</strong><p>Take a practice session to see accuracy and question counts per topic.</p></div></div></div></section>
+        </section>
+
+        <section class="page-view" id="page-simulation" data-view="simulation">
+          <div class="page-heading compact-heading"><div><p class="eyebrow">LEARNING PATH LAB</p><h1>Two learners. <span>One engine.</span></h1><p class="heading-subtitle">Watch the same adaptive system respond to two very different answer patterns.</p></div><button class="button button-primary" id="runSimulations"><span class="button-spark">↻</span> Run simulation</button></div>
+          <div class="simulation-intro"><span class="simulation-intro-icon">⇄</span><p>These profiles are generated through live question selection and the same difficulty rules used in your quiz. Nothing in the reports is prewritten.</p><span class="simulation-rounds" id="simulationRounds">15 questions each</span></div>
+          <div class="simulation-grid"><article class="panel learner-card learner-strong"><div class="learner-head"><div class="learner-avatar avatar-lavender">A</div><div><p class="eyebrow">LEARNER A</p><h2>Strong student</h2></div><span class="learner-trait trait-strong">High mastery</span></div><p class="learner-description">Builds momentum across topics, with a high chance of selecting the correct answer.</p><div class="learner-stat-row"><div><small>Accuracy</small><strong id="simStrongAccuracy">—</strong></div><div><small>Final level</small><strong id="simStrongLevel">Medium</strong></div><div><small>Misconceptions</small><strong id="simStrongMisconceptions">—</strong></div></div><div class="learner-chart-wrap"><canvas id="strongPathChart" aria-label="Strong learner adaptive path"></canvas><div class="chart-empty chart-empty-small" id="strongPathEmpty"><span class="chart-empty-mark">⌁</span><strong>Run the simulation to reveal this learner's path.</strong></div></div><div class="learner-report" id="strongReport"><span class="report-empty">Waiting for a simulation run.</span></div></article>
+            <article class="panel learner-card learner-developing"><div class="learner-head"><div class="learner-avatar avatar-blue">B</div><div><p class="eyebrow">LEARNER B</p><h2>Needs support</h2></div><span class="learner-trait trait-support">Building foundations</span></div><p class="learner-description">Revisits tricky concepts, with a lower chance of a correct answer and room to grow.</p><div class="learner-stat-row"><div><small>Accuracy</small><strong id="simWeakAccuracy">—</strong></div><div><small>Final level</small><strong id="simWeakLevel">Medium</strong></div><div><small>Misconceptions</small><strong id="simWeakMisconceptions">—</strong></div></div><div class="learner-chart-wrap"><canvas id="weakPathChart" aria-label="Learner needing support adaptive path"></canvas><div class="chart-empty chart-empty-small" id="weakPathEmpty"><span class="chart-empty-mark">⌁</span><strong>Run the simulation to reveal this learner's path.</strong></div></div><div class="learner-report" id="weakReport"><span class="report-empty">Waiting for a simulation run.</span></div></article></div>
+          <section class="panel comparison-panel"><div class="panel-heading"><div><p class="eyebrow">SIDE BY SIDE</p><h2>Learning path comparison</h2></div><span class="comparison-caption" id="comparisonCaption">Run a simulation to compare outcomes</span></div><div class="comparison-chart-wrap"><canvas id="comparisonChart" aria-label="Learner comparison chart"></canvas><div class="chart-empty" id="comparisonEmpty"><span class="chart-empty-mark">⇄</span><strong>The comparison takes shape after a run.</strong><p>Each line reflects actual answer-by-answer adaptation.</p></div></div></section>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

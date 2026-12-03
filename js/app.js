@@ -1,0 +1,363 @@
+import { questionBank } from "./questions.js";
+import { evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
+import { recordMisconception } from "./misconceptionTracker.js";
+import { getAnalytics } from "./analytics.js";
+import { runComparison } from "./simulation.js";
+import { loadProgress, saveProgress, resetProgress } from "./storage.js";
+
+const pageNames = {
+  dashboard: "Dashboard",
+  quiz: "Take quiz",
+  misconceptions: "Misconception tracker",
+  analytics: "Learning analytics",
+  simulation: "Learner simulation",
+};
+const SESSION_LENGTH = 10;
+const charts = {};
+let progress = loadProgress();
+let simulationResults = null;
+let session = createSession();
+
+function createSession() {
+  return { active: false, complete: false, ids: [], correct: 0, streak: 0, currentQuestion: null, selectedAnswer: null, result: null, focus: null };
+}
+
+function navigateTo(page) {
+  if (!pageNames[page]) return;
+  document.querySelectorAll("[data-view]").forEach((view) => view.classList.toggle("is-visible", view.dataset.view === page));
+  document.querySelectorAll("[data-page]").forEach((link) => {
+    const active = link.dataset.page === page;
+    link.classList.toggle("is-active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  document.querySelector("#pageTitle").textContent = pageNames[page];
+  document.querySelector("#sidebar").classList.remove("is-open");
+  history.replaceState(null, "", `#${page}`);
+}
+
+function makeChart(name, canvasId, config) {
+  const canvas = document.querySelector(`#${canvasId}`);
+  if (!canvas || !window.Chart) return;
+  if (charts[name]) charts[name].destroy();
+  charts[name] = new window.Chart(canvas, config);
+}
+
+function chartOptions({ min = 0, max = 100, step = 25, yLabels = null } = {}) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 450 },
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: "#24263a", titleColor: "#f0effa", bodyColor: "#c2c4d6", borderColor: "rgba(180,188,225,.15)", borderWidth: 1, padding: 9, titleFont: { family: "DM Sans", size: 10 }, bodyFont: { family: "DM Sans", size: 10 } } },
+    scales: {
+      x: { grid: { display: false }, border: { display: false }, ticks: { color: "#777c94", font: { family: "DM Sans", size: 8 }, maxRotation: 0, autoSkip: true } },
+      y: { min, max, ticks: { stepSize: step, color: "#777c94", font: { family: "DM Sans", size: 8 }, callback: yLabels ? (value) => yLabels[value] ?? "" : (value) => `${value}%` }, grid: { color: "rgba(167,174,207,.08)" }, border: { display: false } },
+    },
+  };
+}
+
+function toggleEmpty(id, visible) {
+  const element = document.querySelector(`#${id}`);
+  if (element) element.style.display = visible ? "flex" : "none";
+}
+
+function renderDashboard(analytics) {
+  document.querySelector("#metricAttempts").textContent = analytics.total;
+  document.querySelector("#metricAccuracy").innerHTML = analytics.accuracy === null ? "—<small>%</small>" : `${Math.round(analytics.accuracy)}<small>%</small>`;
+  document.querySelector("#accuracyContext").textContent = analytics.total ? `${analytics.correct} correct` : "No answers yet";
+  document.querySelector("#metricLevel").textContent = progress.difficulty;
+  document.querySelector("#metricMisconceptions").textContent = analytics.misconceptions.length;
+  document.querySelector("#flaggedContext").textContent = `${analytics.flaggedCount} repeated`;
+  document.querySelector("#learningStatus").textContent = analytics.total ? `${analytics.total} ${analytics.total === 1 ? "answer" : "answers"} · ${progress.difficulty}` : "Ready to learn";
+  document.querySelector("#notificationTitle").textContent = analytics.flaggedCount ? `${analytics.flaggedCount} repeated pattern${analytics.flaggedCount === 1 ? "" : "s"} detected` : analytics.misconceptions.length ? `${analytics.misconceptions.length} learning signal${analytics.misconceptions.length === 1 ? "" : "s"} tracked` : "You're all caught up.";
+  document.querySelector("#notificationText").textContent = analytics.flaggedCount ? "A repeated misconception is ready for focused practice in the tracker." : analytics.misconceptions.length ? "An incorrect answer is being tracked. A pattern is flagged only after it repeats." : "Your learning signals will appear here as you practice.";
+  document.querySelector("#topicProgress").innerHTML = analytics.topicStats.map((stat) => {
+    const accuracy = stat.accuracy === null ? 0 : stat.accuracy;
+    const shownAccuracy = stat.accuracy === null ? "—" : `${Math.round(stat.accuracy)}%`;
+    const statusClass = stat.classification === "Strong" ? "status-strong" : stat.classification === "Needs improvement" ? "status-needs" : "";
+    return `<div class="topic-row"><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} ${stat.attempted === 1 ? "question" : "questions"}</small></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${shownAccuracy}<span class="topic-status ${statusClass}">${stat.attempted < 3 ? "Not enough data" : stat.classification}</span></div></div>`;
+  }).join("");
+  document.querySelector("#strongestTopic").textContent = analytics.strongestTopic ? analytics.strongestTopic.topic : "Not enough data";
+  document.querySelector("#weakestTopic").textContent = analytics.weakestTopic ? analytics.weakestTopic.topic : "Not enough data";
+  document.querySelector("#insightSummary").textContent = analytics.strongestTopic
+    ? `${analytics.strongestTopic.topic} is ${Math.round(analytics.strongestTopic.accuracy)}% accurate across ${analytics.strongestTopic.attempted} answers.`
+    : "Three answers in a topic unlock its first performance signal.";
+  if (analytics.recommendation) {
+    document.querySelector("#recommendationTitle").textContent = analytics.recommendation.title;
+    document.querySelector("#recommendationText").textContent = analytics.recommendation.text;
+    document.querySelector("#recommendationPractice").innerHTML = `Practice ${analytics.recommendation.concept} <span>→</span>`;
+  } else {
+    document.querySelector("#recommendationTitle").textContent = "Start with a little curiosity.";
+    document.querySelector("#recommendationText").textContent = "A short practice session helps MindTrack find the concepts that deserve your attention.";
+    document.querySelector("#recommendationPractice").innerHTML = "Explore a practice set <span>→</span>";
+  }
+  renderActivityChart();
+}
+
+function renderActivityChart() {
+  const recent = progress.history.slice(-10);
+  toggleEmpty("activityEmpty", recent.length === 0);
+  if (!recent.length) {
+    charts.activity?.destroy();
+    delete charts.activity;
+    return;
+  }
+  const defaults = chartOptions();
+  makeChart("activity", "activityChart", {
+    type: "line",
+    data: { labels: recent.map((answer, index) => `Q${progress.history.length - recent.length + index + 1}`), datasets: [{ data: recent.map((answer) => answer.correct ? 100 : 0), borderColor: "#a58cff", backgroundColor: "rgba(155,132,255,.12)", fill: true, tension: .32, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: recent.map((answer) => answer.correct ? "#82d9b2" : "#ff8296"), pointBorderColor: "#171a2a", borderWidth: 2 }] },
+    options: { ...defaults, plugins: { ...defaults.plugins, tooltip: { ...defaults.plugins.tooltip, callbacks: { label: (context) => `${context.raw ? "Correct" : "Review needed"} · ${recent[context.dataIndex].topic}` } } } },
+  });
+}
+
+function renderAnalytics(analytics) {
+  toggleEmpty("topicChartEmpty", analytics.total === 0);
+  if (analytics.total) {
+    const defaults = chartOptions();
+    makeChart("topics", "topicChart", {
+      type: "bar",
+      data: { labels: analytics.topicStats.map((stat) => stat.topic === "Computer Networks" ? "Networks" : stat.topic), datasets: [{ data: analytics.topicStats.map((stat) => stat.accuracy === null ? 0 : stat.accuracy), backgroundColor: ["rgba(153,129,255,.77)", "rgba(105,176,224,.78)", "rgba(95,207,191,.72)"], borderRadius: 4, maxBarThickness: 38 }] },
+      options: { ...defaults, scales: { ...defaults.scales, y: { ...defaults.scales.y, suggestedMax: 100 } } },
+    });
+  } else {
+    charts.topics?.destroy();
+    delete charts.topics;
+  }
+  document.querySelector("#conceptPerformance").innerHTML = analytics.conceptStats.length
+    ? analytics.conceptStats.slice(0, 7).map((concept) => `<div class="concept-row"><div><strong>${concept.concept}</strong><small>${concept.topic} · ${concept.attempted} ${concept.attempted === 1 ? "answer" : "answers"}</small></div><span class="concept-score">${Math.round(concept.accuracy)}%</span></div>`).join("")
+    : `<div class="empty-inline"><span class="empty-icon">⌖</span><div><strong>No concepts mapped yet</strong><p>Concept-level signals appear after your first answers.</p></div></div>`;
+  document.querySelector("#analyticsTopicRows").innerHTML = analytics.topicStats.map((stat) => {
+    const accuracy = stat.accuracy === null ? 0 : stat.accuracy;
+    const label = stat.attempted < 3 ? "Not enough data" : stat.classification;
+    const statusClass = stat.classification === "Strong" ? "status-strong" : stat.classification === "Needs improvement" ? "status-needs" : "";
+    return `<div class="analytics-topic-row"><div class="topic-name"><strong>${stat.topic}</strong><small>${stat.attempted} attempted · ${stat.correct} correct</small></div><div class="progress-track"><span style="width:${accuracy}%"></span></div><div class="topic-accuracy">${stat.accuracy === null ? "—" : `${Math.round(stat.accuracy)}%`}<span class="topic-status ${statusClass}">${label}</span></div></div>`;
+  }).join("");
+}
+
+function renderMisconceptions(analytics) {
+  document.querySelector("#trackerTotal").textContent = analytics.misconceptions.length;
+  const list = document.querySelector("#misconceptionList");
+  if (!analytics.misconceptions.length) {
+    list.innerHTML = `<div class="large-empty panel"><div class="large-empty-icon">◉</div><h2>No patterns yet.</h2><p>When an answer is incorrect, we'll connect the selected option to the concept behind it.</p><button class="button button-primary" data-go="quiz">Start a quiz <span class="button-arrow">↗</span></button></div>`;
+    return;
+  }
+  list.innerHTML = analytics.misconceptions.map((item) => `<article class="misconception-card"><div class="misconception-main"><div class="misconception-titleline"><h2>${item.id.replaceAll("_", " ")}</h2><span class="misconception-status ${item.flagged ? "is-flagged" : ""}"><i class="severity-dot ${item.flagged ? "dot-flagged" : "dot-watch"}"></i>${item.flagged ? "Repeated pattern" : "Watch"}</span></div><p>${item.description}</p><small class="misconception-practice">Suggested corrective practice: ${item.practice}</small><button class="misconception-practice practice-trigger" data-practice-topic="${item.topic}" data-practice-concept="${item.concept}" type="button">Practice this concept →</button></div><div class="misconception-detail"><small>ASSOCIATED TOPIC</small><span>${item.topic}</span><small>CONCEPT</small><span>${item.concept}</span></div><div class="misconception-count">${item.count}<small>${item.count === 1 ? "occurrence" : "occurrences"}</small></div></article>`).join("");
+}
+
+function renderSessionStats() {
+  document.querySelector("#sessionCounter").textContent = `${session.ids.length} answered`;
+  document.querySelector("#sessionCorrect").textContent = session.correct;
+  document.querySelector("#sessionAccuracy").textContent = session.ids.length ? `${Math.round(session.correct / session.ids.length * 100)}%` : "—";
+  document.querySelector("#sessionStreak").textContent = session.streak;
+  document.querySelector("#sessionProgressBar").style.width = `${Math.min(session.ids.length / SESSION_LENGTH * 100, 100)}%`;
+  document.querySelector("#quizDifficulty").textContent = progress.difficulty;
+}
+
+function renderAdaptationHistory() {
+  const list = document.querySelector("#adaptationHistory");
+  const entries = progress.adaptationHistory.slice(-5).reverse();
+  list.innerHTML = entries.length ? entries.map((entry) => `<div class="adaptation-entry"><span class="adaptation-entry-icon">${entry.difficultyAfter !== entry.difficultyBefore ? "↕" : "·"}</span><div><p>${entry.decision}</p><small>${entry.questionId} · ${entry.topic} · ${entry.difficultyBefore}${entry.difficultyAfter !== entry.difficultyBefore ? ` → ${entry.difficultyAfter}` : ""}</small></div></div>`).join("") : `<div class="empty-log"><span>⌁</span><p>Your difficulty decisions will appear here after each answer.</p></div>`;
+}
+
+function renderQuiz() {
+  renderSessionStats();
+  renderAdaptationHistory();
+  const card = document.querySelector("#quizCard");
+  if (session.complete) {
+    const recommendation = getAnalytics(progress).recommendation;
+    card.innerHTML = `<div class="next-session"><span class="empty-icon">✳</span><p class="eyebrow">SESSION COMPLETE</p><h2>${session.correct} of ${session.ids.length} correct.</h2><p>Your difficulty is now ${progress.difficulty}. Your answers have updated your dashboard and misconception tracker.</p>${recommendation ? `<p>Next up: ${recommendation.concept} in ${recommendation.topic}.</p>` : ""}<button class="button button-primary" id="startQuiz"><span class="button-spark">↻</span> Start another practice set</button></div>`;
+    return;
+  }
+  if (!session.active || !session.currentQuestion) {
+    const recommendation = getAnalytics(progress).recommendation;
+    card.innerHTML = `<div class="quiz-welcome"><div class="quiz-welcome-mark">✳</div><p class="eyebrow">YOUR NEXT SESSION</p><h2>${recommendation ? `A little focus on ${recommendation.concept}.` : "Practice with a purpose."}</h2><p>${recommendation ? recommendation.text : "Choose an answer, learn why it works, and let your next question adapt to your progress."}</p><div class="quiz-topic-chips"><span>JavaScript</span><span>DBMS</span><span>Networks</span></div><button class="button button-primary" id="startQuiz"><span class="button-spark">✳</span> Begin practice <span class="button-arrow">↗</span></button></div>`;
+    return;
+  }
+  const question = session.currentQuestion;
+  const answered = Boolean(session.result);
+  const optionLetters = ["A", "B", "C", "D"];
+  const optionMarkup = question.options.map((option, index) => {
+    let classes = "quiz-option";
+    if (!answered && session.selectedAnswer === index) classes += " is-selected";
+    if (answered && index === question.correctAnswer) classes += " is-correct";
+    if (answered && index === session.selectedAnswer && !session.result.correct) classes += " is-wrong";
+    return `<button class="${classes}" type="button" data-answer="${index}" ${answered ? "disabled" : ""}><span class="option-key">${optionLetters[index]}</span><span>${option}</span></button>`;
+  }).join("");
+  const feedback = answered ? `<div class="answer-feedback ${session.result.correct ? "" : "is-wrong"}"><strong>${session.result.correct ? "That's right." : "Not quite. Here's the useful part."}</strong>${session.result.explanation}</div>${session.result.misconception ? `<div class="decision-note"><span>◎</span><span>Possible misconception: ${session.result.misconception.description} This pattern is ${progress.misconceptions[session.result.misconception.id].count >= 2 ? "now repeated and flagged" : "being tracked; it will be flagged if it appears again"}.</span></div>` : ""}<div class="decision-note"><span>⌁</span><span>${session.result.decision}</span></div>` : "";
+  card.innerHTML = `<div class="question-card"><div class="question-topline"><div class="question-meta"><span class="question-tag">${question.topic}</span><span class="question-tag difficulty-${question.difficulty.toLowerCase()}">${question.difficulty}</span></div><div class="question-progress"><span style="width:${session.ids.length / SESSION_LENGTH * 100}%"></span></div><span>${session.ids.length} / ${SESSION_LENGTH}</span></div><p class="eyebrow">${question.concept.toUpperCase()}</p><h2>${question.question}</h2><div class="option-list">${optionMarkup}</div>${feedback}<div class="question-submit-row">${answered ? `<span class="question-hint">${question.id} · ${question.difficulty} question</span><button class="button button-primary" id="nextQuestion">${session.ids.length >= SESSION_LENGTH ? "Finish session" : "Next question"} <span>→</span></button>` : `<span class="question-hint">Select one answer to continue</span><button class="button button-primary" id="submitAnswer" ${session.selectedAnswer === null ? "disabled" : ""}>Check answer <span>→</span></button>`}</div></div>`;
+}
+
+function chooseQuestion() {
+  const question = selectQuestion(progress, session.ids, session.focus ?? {});
+  if (!question) {
+    session.complete = true;
+    session.active = false;
+    session.currentQuestion = null;
+    return;
+  }
+  session.currentQuestion = question;
+  session.ids.push(question.id);
+  session.selectedAnswer = null;
+  session.result = null;
+}
+
+function startSession(focus = null) {
+  const recommendation = getAnalytics(progress).recommendation;
+  session = createSession();
+  session.active = true;
+  session.focus = focus ?? (recommendation ? { topic: recommendation.topic, concept: recommendation.concept } : null);
+  chooseQuestion();
+  navigateTo("quiz");
+  renderQuiz();
+}
+
+function submitAnswer() {
+  if (!session.currentQuestion || session.selectedAnswer === null || session.result) return;
+  session.result = evaluateAnswer(progress, session.currentQuestion, session.selectedAnswer);
+  recordMisconception(progress, session.currentQuestion, session.selectedAnswer, session.result);
+  if (session.result.correct) {
+    session.correct += 1;
+    session.streak += 1;
+  } else {
+    session.streak = 0;
+  }
+  saveProgress(progress);
+  renderAll();
+}
+
+function advanceQuestion() {
+  if (session.ids.length >= SESSION_LENGTH) {
+    session.complete = true;
+    session.active = false;
+    session.currentQuestion = null;
+  } else {
+    chooseQuestion();
+  }
+  renderQuiz();
+}
+
+function simulationReport(result) {
+  const topicLines = result.topicStats.map((stat) => `${stat.topic}: ${stat.attempted ? `${stat.accuracy}% (${stat.attempted})` : "not sampled"}`).join(" · ");
+  const repeatText = result.flagged.length ? `Repeated misconception: ${result.flagged.map((item) => `${item.id.replaceAll("_", " ")} (${item.count})`).join(", ")}.` : "No repeated misconception surfaced in this run.";
+  const pathSummary = result.path.slice(0, 5).map((step) => `${step.questionId} ${step.correct ? "✓" : "×"} (${step.difficulty})`).join(" · ");
+  return `<span><strong>Path:</strong> ${pathSummary} · …</span><br><span><strong>Topics:</strong> ${topicLines}</span><br><span><strong>Patterns:</strong> ${repeatText}</span>`;
+}
+
+function renderSimulation() {
+  if (!simulationResults) return;
+  const { strong, support } = simulationResults;
+  document.querySelector("#simStrongAccuracy").textContent = `${strong.accuracy}%`;
+  document.querySelector("#simStrongLevel").textContent = strong.difficulty;
+  document.querySelector("#simStrongMisconceptions").textContent = `${strong.flagged.length} flagged`;
+  document.querySelector("#simWeakAccuracy").textContent = `${support.accuracy}%`;
+  document.querySelector("#simWeakLevel").textContent = support.difficulty;
+  document.querySelector("#simWeakMisconceptions").textContent = `${support.flagged.length} flagged`;
+  document.querySelector("#strongReport").innerHTML = simulationReport(strong);
+  document.querySelector("#weakReport").innerHTML = simulationReport(support);
+  document.querySelector("#simulationRounds").textContent = `${strong.attempted} questions each`;
+  document.querySelector("#comparisonCaption").textContent = `${strong.accuracy}% vs ${support.accuracy}% accuracy · live adaptive paths`;
+  toggleEmpty("strongPathEmpty", false);
+  toggleEmpty("weakPathEmpty", false);
+  toggleEmpty("comparisonEmpty", false);
+  const levelNumber = { Easy: 1, Medium: 2, Hard: 3 };
+  const pathChart = (result, color) => {
+    const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
+    return {
+      type: "line",
+      data: { labels: result.path.map((step) => step.step), datasets: [{ data: result.path.map((step) => levelNumber[step.levelAfter]), borderColor: color, backgroundColor: `${color}22`, fill: true, tension: .28, pointRadius: 2.5, pointBackgroundColor: result.path.map((step) => step.correct ? "#82d9b2" : "#ff8296"), borderWidth: 2 }] },
+      options: { ...defaults, plugins: { ...defaults.plugins, tooltip: { ...defaults.plugins.tooltip, callbacks: { label: (context) => `${result.path[context.dataIndex].correct ? "Correct" : "Incorrect"} · ${result.path[context.dataIndex].difficulty} question → ${result.path[context.dataIndex].levelAfter}` } } } },
+    };
+  };
+  makeChart("strongPath", "strongPathChart", pathChart(strong, "#a78eff"));
+  makeChart("weakPath", "weakPathChart", pathChart(support, "#69b9d1"));
+  const defaults = chartOptions({ min: 1, max: 3, step: 1, yLabels: { 1: "Easy", 2: "Medium", 3: "Hard" } });
+  makeChart("comparison", "comparisonChart", {
+    type: "line",
+    data: { labels: strong.path.map((step) => step.step), datasets: [
+      { label: "Strong student", data: strong.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#a78eff", backgroundColor: "transparent", tension: .28, pointRadius: 2, borderWidth: 2 },
+      { label: "Needs support", data: support.path.map((step) => levelNumber[step.levelAfter]), borderColor: "#69b9d1", backgroundColor: "transparent", tension: .28, pointRadius: 2, borderWidth: 2 },
+    ] },
+    options: { ...defaults, plugins: { ...defaults.plugins, legend: { display: true, labels: { color: "#a9acc0", usePointStyle: true, boxWidth: 7, boxHeight: 7, font: { family: "DM Sans", size: 9 } } } } },
+  });
+}
+
+function renderAll() {
+  const analytics = getAnalytics(progress);
+  renderDashboard(analytics);
+  renderAnalytics(analytics);
+  renderMisconceptions(analytics);
+  renderQuiz();
+  if (simulationResults) renderSimulation();
+  document.querySelector("#quizNavCount").textContent = questionBank.length;
+}
+
+document.querySelectorAll("[data-page]").forEach((link) => link.addEventListener("click", (event) => {
+  event.preventDefault();
+  navigateTo(link.dataset.page);
+}));
+document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => navigateTo(button.dataset.go)));
+document.querySelector("#mobileMenu").addEventListener("click", () => document.querySelector("#sidebar").classList.toggle("is-open"));
+document.querySelector("#notificationsButton").addEventListener("click", () => {
+  const popover = document.querySelector("#notificationPopover");
+  const isOpen = popover.hidden;
+  popover.hidden = !isOpen;
+  document.querySelector("#notificationsButton").setAttribute("aria-expanded", String(isOpen));
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".notification-wrap")) {
+    document.querySelector("#notificationPopover").hidden = true;
+    document.querySelector("#notificationsButton").setAttribute("aria-expanded", "false");
+  }
+});
+document.querySelector("#quizCard").addEventListener("click", (event) => {
+  const target = event.target.closest("button");
+  if (!target) return;
+  if (target.id === "startQuiz") startSession();
+  else if (target.id === "submitAnswer") submitAnswer();
+  else if (target.id === "nextQuestion") advanceQuestion();
+  else if (target.dataset.answer !== undefined && !session.result) {
+    session.selectedAnswer = Number(target.dataset.answer);
+    renderQuiz();
+  }
+});
+document.querySelector("#recommendationPractice").addEventListener("click", () => {
+  const recommendation = getAnalytics(progress).recommendation;
+  startSession(recommendation ? { topic: recommendation.topic, concept: recommendation.concept } : null);
+});
+document.querySelector("#misconceptionList").addEventListener("click", (event) => {
+  const target = event.target.closest(".practice-trigger");
+  if (target) startSession({ topic: target.dataset.practiceTopic, concept: target.dataset.practiceConcept });
+  else if (event.target.closest("[data-go='quiz']")) startSession();
+});
+document.querySelector("#runSimulations").addEventListener("click", () => {
+  simulationResults = runComparison();
+  renderSimulation();
+});
+document.querySelector("#resetProgress").addEventListener("click", () => {
+  if (!window.confirm("Reset all saved MindTrack progress? This cannot be undone.")) return;
+  progress = resetProgress();
+  session = createSession();
+  simulationResults = null;
+  document.querySelector("#simStrongAccuracy").textContent = "—";
+  document.querySelector("#simStrongLevel").textContent = "Medium";
+  document.querySelector("#simStrongMisconceptions").textContent = "—";
+  document.querySelector("#simWeakAccuracy").textContent = "—";
+  document.querySelector("#simWeakLevel").textContent = "Medium";
+  document.querySelector("#simWeakMisconceptions").textContent = "—";
+  document.querySelector("#strongReport").innerHTML = `<span class="report-empty">Waiting for a simulation run.</span>`;
+  document.querySelector("#weakReport").innerHTML = `<span class="report-empty">Waiting for a simulation run.</span>`;
+  for (const name of ["strongPath", "weakPath", "comparison"]) {
+    charts[name]?.destroy();
+    delete charts[name];
+  }
+  toggleEmpty("strongPathEmpty", true);
+  toggleEmpty("weakPathEmpty", true);
+  toggleEmpty("comparisonEmpty", true);
+  document.querySelector("#comparisonCaption").textContent = "Run a simulation to compare outcomes";
+  document.querySelector("#simulationRounds").textContent = "15 questions each";
+  renderAll();
+});
+
+renderAll();
+const initialPage = window.location.hash.slice(1);
+if (pageNames[initialPage]) navigateTo(initialPage);
