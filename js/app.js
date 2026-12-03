@@ -1,4 +1,4 @@
-import { questionBank } from "./questions.js";
+import { questionBank, topics, questionCounts } from "./questions.js";
 import { evaluateAnswer, selectQuestion } from "./adaptiveEngine.js";
 import { recordMisconception } from "./misconceptionTracker.js";
 import { getAnalytics } from "./analytics.js";
@@ -17,6 +17,7 @@ const THEME_STORAGE_KEY = "mindtrack-theme";
 const charts = {};
 let progress = loadProgress();
 let simulationResults = null;
+let selectedTopic = "All topics";
 let session = createSession();
 
 function isDarkTheme() {
@@ -196,18 +197,27 @@ function renderAdaptationHistory() {
   list.innerHTML = entries.length ? entries.map((entry) => `<div class="adaptation-entry"><span class="adaptation-entry-icon">${entry.difficultyAfter !== entry.difficultyBefore ? "↕" : "·"}</span><div><p>${entry.decision}</p><small>${entry.questionId} · ${entry.topic} · ${entry.difficultyBefore}${entry.difficultyAfter !== entry.difficultyBefore ? ` → ${entry.difficultyAfter}` : ""}</small></div></div>`).join("") : `<div class="empty-log"><span>⌁</span><p>Your difficulty decisions will appear here after each answer.</p></div>`;
 }
 
+function renderTopicChooser() {
+  const options = ["All topics", ...topics].map((topic) => {
+    const count = topic === "All topics" ? questionBank.length : questionCounts[topic];
+    return `<option value="${topic}" ${selectedTopic === topic ? "selected" : ""}>${topic} · ${count}</option>`;
+  }).join("");
+  const counts = topics.map((topic) => `<span>${topic}<strong>${questionCounts[topic]}</strong></span>`).join("");
+  return `<div class="topic-choice"><label class="topic-select-wrap" for="quizTopicSelect"><span>Choose a topic</span><select id="quizTopicSelect">${options}</select></label><div class="topic-counts" aria-label="Question count by topic">${counts}<span>Total<strong>${questionBank.length}</strong></span></div></div>`;
+}
+
 function renderQuiz() {
   renderSessionStats();
   renderAdaptationHistory();
   const card = document.querySelector("#quizCard");
   if (session.complete) {
     const recommendation = getAnalytics(progress).recommendation;
-    card.innerHTML = `<div class="next-session"><span class="empty-icon">✳</span><p class="eyebrow">SESSION COMPLETE</p><h2>${session.correct} of ${session.ids.length} correct.</h2><p>Your difficulty is now ${progress.difficulty}. Your answers have updated your dashboard and misconception tracker.</p>${recommendation ? `<p>Next up: ${recommendation.concept} in ${recommendation.topic}.</p>` : ""}<button class="button button-primary" id="startQuiz"><span class="button-spark">↻</span> Start another practice set</button></div>`;
+    card.innerHTML = `<div class="next-session"><span class="empty-icon">✳</span><p class="eyebrow">SESSION COMPLETE</p><h2>${session.correct} of ${session.ids.length} correct.</h2><p>Your difficulty is now ${progress.difficulty}. Your answers have updated your dashboard and misconception tracker.</p>${recommendation ? `<p>Next up: ${recommendation.concept} in ${recommendation.topic}.</p>` : ""}${renderTopicChooser()}<button class="button button-primary" id="startQuiz"><span class="button-spark">↻</span> Start another practice set</button></div>`;
     return;
   }
   if (!session.active || !session.currentQuestion) {
     const recommendation = getAnalytics(progress).recommendation;
-    card.innerHTML = `<div class="quiz-welcome"><div class="quiz-welcome-mark">✳</div><p class="eyebrow">YOUR NEXT SESSION</p><h2>${recommendation ? `A little focus on ${recommendation.concept}.` : "Practice with a purpose."}</h2><p>${recommendation ? recommendation.text : "Choose an answer, learn why it works, and let your next question adapt to your progress."}</p><div class="quiz-topic-chips"><span>JavaScript</span><span>DBMS</span><span>Networks</span></div><button class="button button-primary" id="startQuiz"><span class="button-spark">✳</span> Begin practice <span class="button-arrow">↗</span></button></div>`;
+    card.innerHTML = `<div class="quiz-welcome"><div class="quiz-welcome-mark">✳</div><p class="eyebrow">YOUR NEXT SESSION</p><h2>${recommendation ? `A little focus on ${recommendation.concept}.` : "Practice with a purpose."}</h2><p>${recommendation ? recommendation.text : "Choose an answer, learn why it works, and let your next question adapt to your progress."}</p>${renderTopicChooser()}<button class="button button-primary" id="startQuiz"><span class="button-spark">✳</span> Begin practice <span class="button-arrow">↗</span></button></div>`;
     return;
   }
   const question = session.currentQuestion;
@@ -242,7 +252,9 @@ function startSession(focus = null) {
   const recommendation = getAnalytics(progress).recommendation;
   session = createSession();
   session.active = true;
-  session.focus = focus ?? (recommendation ? { topic: recommendation.topic, concept: recommendation.concept } : null);
+  session.focus = focus ?? (selectedTopic !== "All topics"
+    ? { topic: selectedTopic }
+    : recommendation ? { topic: recommendation.topic, concept: recommendation.concept } : null);
   chooseQuestion();
   navigateTo("quiz");
   renderQuiz();
@@ -326,6 +338,7 @@ function renderAll() {
   renderQuiz();
   if (simulationResults) renderSimulation();
   document.querySelector("#quizNavCount").textContent = questionBank.length;
+  document.querySelector("#quizNavCount").setAttribute("aria-label", `${questionBank.length} questions available`);
 }
 
 document.querySelectorAll("[data-page]").forEach((link) => link.addEventListener("click", (event) => {
@@ -363,6 +376,9 @@ document.querySelector("#quizCard").addEventListener("click", (event) => {
     session.selectedAnswer = Number(target.dataset.answer);
     renderQuiz();
   }
+});
+document.querySelector("#quizCard").addEventListener("change", (event) => {
+  if (event.target.id === "quizTopicSelect") selectedTopic = event.target.value;
 });
 document.querySelector("#recommendationPractice").addEventListener("click", () => {
   const recommendation = getAnalytics(progress).recommendation;
