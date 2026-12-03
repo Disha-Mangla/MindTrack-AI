@@ -46,3 +46,7 @@ export const questionBank = [
 
 export const topics = ["JavaScript", "DBMS", "Computer Networks"];
 export const difficulties = ["Easy", "Medium", "Hard"];
+export const questionCounts = Object.fromEntries(topics.map((topic) => [
+  topic,
+  questionBank.filter((item) => item.topic === topic).length,
+]));
